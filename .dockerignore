@@ -1,0 +1,16 @@
+node_modules
+.git
+.github
+.env
+.env.*
+*.log
+*.zip
+test
+assets
+admin-console
+webapp
+README.md
+ui.md
+serverless.yml
+setWebhook.js
+serve-admin.js

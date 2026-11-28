@@ -1,28 +1,75 @@
 const { InvokeModelCommand } = require("@aws-sdk/client-bedrock-runtime");
 const { getBedrockClient, isBedrockConfigured } = require("../ai/bedrockClient");
+const { getGcpProjectId, isGcpConfigured, getGcpAccessToken } = require("../config/gcpAuth");
 
 const TITAN_EMBEDDING_MODEL_ID = process.env.BEDROCK_EMBEDDING_MODEL_ID || "amazon.titan-embed-text-v2:0";
+const VERTEX_EMBEDDING_MODEL_ID = process.env.VERTEX_EMBEDDING_MODEL_ID || "gemini-embedding-001";
+const VERTEX_EMBEDDING_LOCATION = process.env.VERTEX_EMBEDDING_LOCATION || "asia-south1";
+
+function normalizeVector(vec) {
+  if (!Array.isArray(vec) || vec.length === 0) return vec;
+  let normSq = 0;
+  for (let i = 0; i < vec.length; i++) normSq += vec[i] * vec[i];
+  const norm = Math.sqrt(normSq);
+  if (norm === 0) return vec;
+  return vec.map((v) => v / norm);
+}
 
 /**
- * Generate normalized text embeddings using Amazon Titan Text Embeddings v2
+ * Generate normalized text embeddings (Vertex AI Gemini Embedding 001 primary on GCP, Amazon Titan v2 fallback)
  * @param {string} text - The input text to embed
  * @param {number} dimensions - Embedding dimension (default: 512)
- * @returns {Promise<number[]|null>} - 512-dimension vector array or null if failed
+ * @returns {Promise<number[]|null>} - Normalized vector array or null if failed
  */
 async function generateEmbedding(text, dimensions = 512) {
   if (!text || typeof text !== "string" || !text.trim()) {
     return null;
   }
 
+  const cleanInput = text.trim().slice(0, 8000);
+
+  // 1. Primary on GCP: Vertex AI gemini-embedding-001
+  if (isGcpConfigured()) {
+    try {
+      const projectId = getGcpProjectId();
+      const token = await getGcpAccessToken();
+      const url = `https://${VERTEX_EMBEDDING_LOCATION}-aiplatform.googleapis.com/v1/projects/${projectId}/locations/${VERTEX_EMBEDDING_LOCATION}/publishers/google/models/${VERTEX_EMBEDDING_MODEL_ID}:predict`;
+
+      const res = await fetch(url, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          instances: [{ content: cleanInput, task_type: "RETRIEVAL_DOCUMENT" }],
+          parameters: { outputDimensionality: dimensions },
+        }),
+      });
+
+      if (!res.ok) {
+        throw new Error(`Vertex Embedding HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
+      }
+
+      const data = await res.json();
+      const values = data?.predictions?.[0]?.embeddings?.values;
+      if (Array.isArray(values) && values.length > 0) {
+        return normalizeVector(values);
+      }
+    } catch (gcpErr) {
+      console.warn("Vertex embedding warning, checking Bedrock fallback:", gcpErr.message);
+    }
+  }
+
+  // 2. Fallback: AWS Bedrock Titan v2
   const client = getBedrockClient();
   if (!client) {
-    console.warn("⚠️ Bedrock client not configured for embeddings.");
     return null;
   }
 
   try {
     const payload = {
-      inputText: text.trim().slice(0, 8000), // Titan v2 token limit safe ceiling
+      inputText: cleanInput,
       dimensions,
       normalize: true,
     };

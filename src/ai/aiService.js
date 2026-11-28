@@ -1,5 +1,6 @@
 const { executeWithFailover } = require("./groqPool");
 const { executeBedrockConverse, isBedrockConfigured } = require("./bedrockService");
+const { executeVertexConverse, isVertexConfigured } = require("./vertexService");
 const { tools, getToolsForUser } = require("./tools");
 const { buildSystemPrompt } = require("./promptEngine");
 const { parseUserDate } = require("../utils/dateHelper");
@@ -421,35 +422,6 @@ async function askAI({
   isGroup = false,
   senderName = "Friend",
 }) {
-  const user = await User.findOne({ telegramId: chatId });
-  let memories = [];
-  if (!isGroup) {
-    const activeReminders = await Memory.find({
-      chatId,
-      type: "reminder",
-      completed: false,
-    });
-    const otherMemories = await Memory.find({
-      chatId,
-      $or: [
-        { type: { $ne: "reminder" } },
-        { completed: true },
-      ],
-    })
-      .sort({ completed: 1, createdAt: -1 })
-      .limit(30);
-
-    memories = [...activeReminders, ...otherMemories];
-  }
-
-  const pendingTasksCount = isGroup
-    ? 0
-    : await Memory.countDocuments({
-        chatId,
-        type: { $in: ["task", "assignment", "project", "exam"] },
-        completed: false,
-      });
-
   const textPrompt =
     message || (base64ImageUrl ? "Analyze this image and extract any tasks or notes." : "");
 
@@ -457,20 +429,42 @@ async function askAI({
   // because active items are already accurately represented in the active workspace!
   const isDirectStatusQuery = /^(what('?s|\s+is|\s+are)|show|list|tell\s+me|mere|kya|dikhao)\s+(my\s+)?(reminders?|tasks?|goals?|schedule|today'?s?\s*plan)/i.test(textPrompt.trim());
 
-  let ragContext = "";
-  if (!isGroup && !isDirectStatusQuery && textPrompt && textPrompt.length > 2) {
-    try {
-      const relevantMemories = await retrieveRelevantMemories({
-        chatId,
-        query: textPrompt,
-        limit: 5,
-        minSimilarity: 0.38,
-      });
-      ragContext = formatRagContext(relevantMemories, user?.timezone);
-    } catch (ragErr) {
-      console.warn("RAG retrieval warning:", ragErr.message);
-    }
-  }
+  // Parallelize database & RAG fetches to cut pre-inference latency by ~400-600ms
+  const [user, activeReminders, otherMemories, pendingTasksCount, relevantMemories] = await Promise.all([
+    User.findOne({ telegramId: chatId }),
+    !isGroup
+      ? Memory.find({ chatId, type: "reminder", completed: false })
+      : Promise.resolve([]),
+    !isGroup
+      ? Memory.find({
+          chatId,
+          $or: [{ type: { $ne: "reminder" } }, { completed: true }],
+        })
+          .sort({ completed: 1, createdAt: -1 })
+          .limit(30)
+      : Promise.resolve([]),
+    !isGroup
+      ? Memory.countDocuments({
+          chatId,
+          type: { $in: ["task", "assignment", "project", "exam"] },
+          completed: false,
+        })
+      : Promise.resolve(0),
+    !isGroup && !isDirectStatusQuery && textPrompt && textPrompt.length > 2
+      ? retrieveRelevantMemories({
+          chatId,
+          query: textPrompt,
+          limit: 5,
+          minSimilarity: 0.38,
+        }).catch((ragErr) => {
+          console.warn("RAG retrieval warning:", ragErr.message);
+          return [];
+        })
+      : Promise.resolve([]),
+  ]);
+
+  const memories = isGroup ? [] : [...activeReminders, ...otherMemories];
+  const ragContext = relevantMemories.length > 0 ? formatRagContext(relevantMemories, user?.timezone) : "";
 
   const systemPrompt = buildSystemPrompt({
     user,
@@ -558,7 +552,32 @@ async function askAI({
 
   const displayName = user?.firstName || senderName || "bhai";
 
-  // 1. Primary: If Amazon Bedrock is configured, invoke Bedrock first!
+  // 1. Primary (GCP): Vertex AI Muse Ember (fast, multimodal, 1M context, ultra-cheap)
+  if (isVertexConfigured()) {
+    try {
+      const vertexOutput = await executeVertexConverse({
+        messages,
+        systemPrompt,
+        tools: activeTools,
+        base64ImageUrl,
+        executeToolHandler: (fnName, toolArgs) =>
+          executeToolHandler(fnName, toolArgs, chatId, user),
+        chatId,
+        toolChoice: bedrockToolChoice,
+      });
+
+      if (vertexOutput && vertexOutput.trim().length > 0) {
+        return sanitizeOutput(vertexOutput, displayName);
+      }
+    } catch (vertexErr) {
+      console.warn(
+        "GCP Vertex AI execution error, falling back:",
+        vertexErr.message
+      );
+    }
+  }
+
+  // 2. Secondary (AWS): Amazon Bedrock
   if (isBedrockConfigured()) {
     try {
       const bedrockOutput = await executeBedrockConverse({

@@ -5,13 +5,15 @@ const Memory = require("../src/models/Memory");
 const { generateEmbedding } = require("../src/services/embeddingService");
 
 async function backfill() {
-  console.log("🚀 Starting Amazon Titan v2 Embedding Backfill...");
+  const forceAll = process.argv.includes("--force");
+  console.log(`🚀 Starting Embedding Backfill (force=${forceAll})...`);
   await connectToDatabase();
   console.log("📦 Connected to MongoDB Atlas.");
 
-  const unindexedMemories = await Memory.find({
-    $or: [{ embedding: { $exists: false } }, { embedding: { $size: 0 } }],
-  });
+  const query = forceAll
+    ? {}
+    : { $or: [{ embedding: { $exists: false } }, { embedding: { $size: 0 } }] };
+  const unindexedMemories = await Memory.find(query);
 
   console.log(`Found ${unindexedMemories.length} memories without embeddings.`);
 

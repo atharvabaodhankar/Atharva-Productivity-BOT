@@ -603,6 +603,57 @@ it("ensures textHandler registers without missing variables or ReferenceError", 
   assert.strictEqual(typeof registeredHandler, "function");
 });
 
+// 9. GCP Vertex AI (Muse Ember) Adapter Tests
+console.log("☁️ 9. GCP Vertex AI (Muse Ember) & Config Tests:");
+
+const {
+  convertToolsToResponsesSpec,
+  buildResponsesInput,
+  extractTextFromOutput,
+} = require("../src/ai/vertexService");
+
+it("converts tool definitions and forced toolChoice for Vertex Responses API", () => {
+  const sampleTools = [
+    {
+      type: "function",
+      function: {
+        name: "spendwise_add_transaction",
+        description: "Log expense",
+        parameters: { type: "object", properties: { amount: { type: "number" } }, required: ["amount"] },
+      },
+    },
+  ];
+  const spec = convertToolsToResponsesSpec(sampleTools, { tool: { name: "spendwise_add_transaction" } });
+  assert.strictEqual(spec.tools.length, 1);
+  assert.strictEqual(spec.tools[0].name, "spendwise_add_transaction");
+  assert.strictEqual(spec.tool_choice.type, "function");
+  assert.strictEqual(spec.tool_choice.name, "spendwise_add_transaction");
+});
+
+it("normalizes message history and base64 vision input for Muse Ember", () => {
+  const input = buildResponsesInput(
+    [
+      { role: "system", content: "ignored" },
+      { role: "assistant", content: "dangling assistant" },
+      { role: "user", content: "What is in this screenshot?" },
+    ],
+    "data:image/jpeg;base64,/9j/4AAQ"
+  );
+  assert.strictEqual(input.length, 1);
+  assert.strictEqual(input[0].role, "user");
+  assert.ok(Array.isArray(input[0].content));
+  assert.strictEqual(input[0].content[0].type, "input_text");
+  assert.strictEqual(input[0].content[1].type, "input_image");
+});
+
+it("extracts assistant text from Vertex Responses API output blocks", () => {
+  const out = extractTextFromOutput([
+    { type: "reasoning", content: [] },
+    { type: "message", content: [{ type: "output_text", text: "Done bhai!" }] },
+  ]);
+  assert.strictEqual(out, "Done bhai!");
+});
+
 // Summary
 console.log(`\n========================================`);
 console.log(`Results: ${passed} / ${total} tests passed! ✨`);

@@ -1,6 +1,7 @@
 const { PollyClient, SynthesizeSpeechCommand } = require("@aws-sdk/client-polly");
 const User = require("../models/User");
 const History = require("../models/History");
+const { getGcpProjectId, isGcpConfigured, getGcpAccessToken } = require("../config/gcpAuth");
 
 const accessKeyId =
   process.env.BEDROCK_AWS_ACCESS_KEY_ID ||
@@ -78,11 +79,46 @@ async function checkVoiceQuota(chatId) {
   };
 }
 
-// Synthesize audio using Amazon Polly Standard Matthew Voice (100% Free Tier)
+// Synthesize audio using Google Cloud Text-to-Speech (WaveNet 4M free chars/mo) or AWS Polly fallback
 async function synthesizeSpeech(text, voiceId = "Matthew", format = "mp3") {
   const clean = cleanTextForSpeech(text);
   if (!clean) {
     throw new Error("No readable text found to synthesize.");
+  }
+
+  if (isGcpConfigured()) {
+    try {
+      const projectId = getGcpProjectId();
+      const token = await getGcpAccessToken();
+      const gcpVoiceName = process.env.GCP_TTS_VOICE || "en-IN-Wavenet-B";
+      const languageCode = gcpVoiceName.split("-").slice(0, 2).join("-") || "en-IN";
+      const audioEncoding = format === "mp3" ? "MP3" : "OGG_OPUS";
+
+      const res = await fetch("https://texttospeech.googleapis.com/v1/text:synthesize", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+          "x-goog-user-project": projectId,
+        },
+        body: JSON.stringify({
+          input: { text: clean },
+          voice: { languageCode, name: gcpVoiceName },
+          audioConfig: { audioEncoding },
+        }),
+      });
+
+      if (!res.ok) {
+        throw new Error(`Google TTS HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
+      }
+
+      const data = await res.json();
+      if (data && data.audioContent) {
+        return Buffer.from(data.audioContent, "base64");
+      }
+    } catch (gcpTtsErr) {
+      console.warn("Google Cloud TTS error, checking Polly fallback:", gcpTtsErr.message);
+    }
   }
 
   const command = new SynthesizeSpeechCommand({
@@ -120,17 +156,22 @@ async function synthesizeSpeech(text, voiceId = "Matthew", format = "mp3") {
 
 // Send AI Voice Reply via Telegram bot
 async function sendAiVoiceReply(bot, chatId, text, options = {}) {
+  const useGcp = isGcpConfigured();
   const voiceId = options.voiceId || "Matthew";
-  const audioBuffer = await synthesizeSpeech(text, voiceId, "mp3");
+  const audioBuffer = await synthesizeSpeech(text, voiceId, useGcp ? "ogg" : "mp3");
+  const filename = useGcp ? "voice_reply.ogg" : "voice_reply.mp3";
+  const defaultCaption = useGcp
+    ? "🎙️ <i>Spoken by AtharvaOS (Google Cloud Indian Voice)</i>"
+    : "🎙️ <i>Spoken by AtharvaOS (Matthew AI Voice)</i>";
 
   const { recordVoiceGeneration } = require("./statsService");
   recordVoiceGeneration().catch(() => {});
 
   const sentMsg = await bot.telegram.sendVoice(
     chatId,
-    { source: audioBuffer, filename: "voice_reply.mp3" },
+    { source: audioBuffer, filename },
     {
-      caption: options.caption || "🎙️ <i>Spoken by AtharvaOS (Matthew AI Voice)</i>",
+      caption: options.caption || defaultCaption,
       parse_mode: "HTML",
       reply_to_message_id: options.replyToMessageId || undefined,
     }

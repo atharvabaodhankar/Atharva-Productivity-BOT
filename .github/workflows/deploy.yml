@@ -1,10 +1,6 @@
-name: Deploy AtharvaOS Bot to AWS Lambda
+name: Deploy AtharvaOS Bot to AWS Lambda (Legacy Manual Rollback)
 
 on:
-  push:
-    branches:
-      - main
-      - master
   workflow_dispatch:
 
 jobs:

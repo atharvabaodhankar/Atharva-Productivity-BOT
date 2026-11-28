@@ -286,10 +286,10 @@ async function sendTelegramHumanPaced(ctx, text, extra = {}) {
   for (let i = 0; i < chunks.length; i++) {
     const chunk = chunks[i];
 
-    // If not the first bubble, display natural typing indicator and a micro-delay (400ms - 800ms)
+    // If not the first bubble, display brief typing indicator and snappy micro-delay (120ms - 200ms)
     if (i > 0) {
       await ctx.sendChatAction("typing").catch(() => {});
-      const pacingDelay = Math.floor(Math.random() * 400) + 400; // 400ms - 800ms
+      const pacingDelay = Math.floor(Math.random() * 80) + 120; // 120ms - 200ms
       await new Promise((resolve) => setTimeout(resolve, pacingDelay));
     }
 

@@ -31,4 +31,11 @@ module.exports = {
   AWS_SECRET_ACCESS_KEY: getEnv("BEDROCK_AWS_SECRET_ACCESS_KEY") || getEnv("AWS_SECRET_ACCESS_KEY"),
   BEDROCK_LLM_MODEL_ID: getEnv("BEDROCK_LLM_MODEL_ID", "apac.amazon.nova-lite-v1:0"),
   BEDROCK_EMBEDDING_MODEL_ID: getEnv("BEDROCK_EMBEDDING_MODEL_ID", "amazon.titan-embed-text-v2:0"),
+  GCP_PROJECT_ID: getEnv("GOOGLE_CLOUD_PROJECT") || getEnv("GCP_PROJECT_ID"),
+  GCP_LOCATION: getEnv("GCP_LOCATION", "asia-south1"),
+  VERTEX_LLM_MODEL_ID: getEnv("VERTEX_LLM_MODEL_ID", "muse-ember-1.0"),
+  VERTEX_EMBEDDING_MODEL_ID: getEnv("VERTEX_EMBEDDING_MODEL_ID", "gemini-embedding-001"),
+  VERTEX_EMBEDDING_LOCATION: getEnv("VERTEX_EMBEDDING_LOCATION", "asia-south1"),
+  GCP_TTS_VOICE: getEnv("GCP_TTS_VOICE", "en-IN-Wavenet-B"),
+  CRON_SECRET: getEnv("CRON_SECRET"),
 };
