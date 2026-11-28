@@ -2,6 +2,7 @@ const SystemStats = require("../models/SystemStats");
 const User = require("../models/User");
 const Memory = require("../models/Memory");
 const History = require("../models/History");
+const { isGcpConfigured, getGcpProjectId } = require("../config/gcpAuth");
 
 async function recordTokenUsage({ model = "unknown", inputTokens = 0, outputTokens = 0, totalTokens = 0 }) {
   try {
@@ -73,6 +74,11 @@ async function getSystemMetrics() {
     const totalRequests = statsDoc?.totalAiRequests || 0;
     const voiceNotes = statsDoc?.voiceNotesGenerated || 0;
 
+    const isGcp = isGcpConfigured();
+    const region = isGcp
+      ? process.env.GCP_LOCATION || "asia-south1"
+      : process.env.AWS_REGION || "ap-south-1";
+
     // Model Breakdown formatting
     const rawBreakdown = statsDoc?.modelBreakdown || {};
     let modelLines = "";
@@ -82,7 +88,10 @@ async function getSystemMetrics() {
         modelLines += `  ├ ⚡ <code>${readable}</code>: ${v} calls\n`;
       }
     } else {
-      modelLines = `  ├ ⚡ <code>apac.amazon.nova-micro-v1:0</code>: Active\n  └ 👁️ <code>apac.amazon.nova-lite-v1:0</code>: Active\n`;
+      const defaultModel = process.env.VERTEX_LLM_MODEL_ID || "muse-ember-1.0";
+      modelLines = isGcp
+        ? `  ├ ⚡ <code>vertex/${defaultModel}</code>: Active\n  └ 🧠 <code>gemini-embedding-001</code>: Active\n`
+        : `  ├ ⚡ <code>apac.amazon.nova-lite-v1:0</code>: Active\n  └ 🧠 <code>amazon.titan-embed-text-v2:0</code>: Active\n`;
     }
 
     let report = `👑 <b>ATHARVAOS LIVE SYSTEM DASHBOARD</b>\n`;
@@ -94,7 +103,7 @@ async function getSystemMetrics() {
     report += `• Messages Processed (24h): <b>${todayMessages}</b>\n`;
     report += `• Lifetime Messages: <b>${totalMessages}</b>\n\n`;
 
-    report += `🧠 <b>AI TOKEN METRICS (BEDROCK &amp; LLM):</b>\n`;
+    report += `🧠 <b>AI TOKEN METRICS (${isGcp ? "VERTEX AI &amp; LLM" : "BEDROCK &amp; LLM"}):</b>\n`;
     report += `• <b>Total Tokens Consumed:</b> <b>${totalTokens.toLocaleString()}</b> tokens\n`;
     report += `  ├ 📥 Prompt (Input): ${inputTokens.toLocaleString()} tokens\n`;
     report += `  └ 📤 Generated (Output): ${outputTokens.toLocaleString()} tokens\n`;
@@ -105,14 +114,21 @@ async function getSystemMetrics() {
     report += `• Total Tasks Tracked: <b>${totalTasks}</b>\n`;
     report += `• Tasks Completed: <b>${completedTasks}</b> (${completionRate}% rate)\n`;
     report += `• Pending Tasks: <b>${pendingTasks}</b>\n`;
-    report += `• Active EventBridge Reminders: <b>${activeReminders}</b>\n\n`;
+    report += `• Active Scheduled Reminders: <b>${activeReminders}</b>\n\n`;
 
-    report += `🎙️ <b>AMAZON POLLY VOICE:</b>\n`;
+    report += `🎙️ <b>${isGcp ? "GOOGLE CLOUD TTS VOICE:" : "AMAZON POLLY VOICE:"}</b>\n`;
     report += `• Spoken Voice Notes Generated: <b>${voiceNotes}</b>\n\n`;
 
     report += `☁️ <b>INFRASTRUCTURE HEALTH:</b>\n`;
-    report += `• Compute: <b>AWS Lambda (Node.js 22)</b> | <code>ap-south-1</code>\n`;
-    report += `• Bedrock AI: <b>Account B (Multi-Model)</b> | Operational 🟢\n`;
+    if (isGcp) {
+      const proj = getGcpProjectId() || "atharvaos-prod";
+      report += `• Compute: <b>Google Cloud Run (Node.js 22)</b> | <code>${region}</code>\n`;
+      report += `• AI Engine: <b>Vertex AI (Meta Muse Ember + Gemini Embed)</b> | Operational 🟢\n`;
+      report += `• Scheduler &amp; TTS: <b>Cloud Scheduler + Cloud TTS</b> | <code>${proj}</code> 🟢\n`;
+    } else {
+      report += `• Compute: <b>AWS Lambda (Node.js 22)</b> | <code>${region}</code>\n`;
+      report += `• AI Engine: <b>Amazon Bedrock + Groq Fallback</b> | Operational 🟢\n`;
+    }
     report += `• Database: <b>MongoDB Atlas Cluster</b> | Connected 🟢\n`;
     report += `━━━━━━━━━━━━━━━━━━━━━━━━━━\n`;
     report += `<i>Owner: Atharva (@op_athu) • Live Realtime Snapshot</i>`;

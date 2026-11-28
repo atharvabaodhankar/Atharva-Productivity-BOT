@@ -1,96 +1,90 @@
-# AtharvaOS — Serverless AI Productivity Copilot & RAG Second Brain 🚀
+# AtharvaOS — Serverless AI Productivity Copilot, RAG Second Brain & SpendWise MCP 🚀
 
 [![Telegram Bot](https://img.shields.io/badge/Telegram-Bot-2CA5E0?style=for-the-badge&logo=telegram&logoColor=white)](https://t.me/Atharva_Produtivity_Bot)
-[![AWS Lambda](https://img.shields.io/badge/AWS-Lambda-FF9900?style=for-the-badge&logo=awslambda&logoColor=white)](https://aws.amazon.com/lambda/)
-[![Amazon Bedrock Nova](https://img.shields.io/badge/Amazon_Bedrock-Nova_Micro_%26_Lite-0052CC?style=for-the-badge&logo=amazonwebservices&logoColor=white)](https://aws.amazon.com/bedrock/)
-[![Amazon Bedrock Titan](https://img.shields.io/badge/Amazon_Bedrock-Titan_Embeddings_v2-0052CC?style=for-the-badge&logo=amazonwebservices&logoColor=white)](https://aws.amazon.com/bedrock/)
-[![Amazon Polly](https://img.shields.io/badge/Amazon-Polly_Voice-232F3E?style=for-the-badge&logo=amazonwebservices&logoColor=white)](https://aws.amazon.com/polly/)
+[![Google Cloud Run](https://img.shields.io/badge/Google_Cloud-Run-4285F4?style=for-the-badge&logo=googlecloud&logoColor=white)](https://cloud.google.com/run)
+[![Vertex AI Muse Ember](https://img.shields.io/badge/Vertex_AI-Muse_Ember_1.0-0668E1?style=for-the-badge&logo=meta&logoColor=white)](https://cloud.google.com/vertex-ai)
+[![Gemini Embeddings](https://img.shields.io/badge/Vertex_AI-Gemini_Embedding_001-4285F4?style=for-the-badge&logo=google&logoColor=white)](https://cloud.google.com/vertex-ai)
+[![Google Cloud TTS](https://img.shields.io/badge/Google_Cloud-TTS_WaveNet-34A853?style=for-the-badge&logo=googlecloud&logoColor=white)](https://cloud.google.com/text-to-speech)
 [![MongoDB Atlas Vector](https://img.shields.io/badge/MongoDB-Atlas_Vector_Search-47A248?style=for-the-badge&logo=mongodb&logoColor=white)](https://www.mongodb.com/atlas)
-[![Vercel](https://img.shields.io/badge/Vercel-Hosted-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://vercel.com/)
+[![SpendWise MCP](https://img.shields.io/badge/Protocol-MCP_JSON--RPC_2.0-111111?style=for-the-badge)](https://spend-wise-money.vercel.app)
 
-**AtharvaOS** is an enterprise-grade serverless AI personal productivity operating system and **RAG-powered second brain** built entirely on **Amazon Bedrock (Nova Micro, Nova Lite & Titan Embeddings v2)**, **AWS Lambda**, **Amazon Polly**, and **MongoDB Atlas**. It functions as an energetic Telegram copilot, high-precision task planner, spoken audio briefer, and Telegram Mini App.
+**AtharvaOS** is an enterprise-grade serverless AI personal productivity operating system, **RAG-powered second brain**, and **SpendWise MCP finance copilot** running on **Google Cloud Run (`asia-south1`, Mumbai)**, **Vertex AI (`meta/muse-ember-1.0` & `gemini-embedding-001`)**, **Google Cloud Text-to-Speech**, **Cloud Scheduler**, and **MongoDB Atlas** (with optional Groq & AWS Bedrock/Lambda fallbacks).
 
 ---
 
 ## 🏗️ System Architecture
 
-![AtharvaOS System Architecture](assets/architecture-diagram.jpg)
-
 ```mermaid
 flowchart TD
     subgraph ClientLayer["📱 Client Layer"]
         TG["👤 Telegram Messenger (Direct DM & Groups)"]
-        MINI["📱 Telegram Mini App (/webapp)"]
+        MINI["📱 Telegram Mini App (/webapp on Vercel)"]
         ADMIN["💻 Mission Control Console (/admin-console)"]
     end
 
-    subgraph AWSCloud["⚡ AWS Serverless Cloud (ap-south-1)"]
-        LAMBDA["⚡ AWS Lambda (AtharvaOS Core Engine)"]
-        EB["⏰ Amazon EventBridge (5m Scheduled Trigger)"]
+    subgraph GCPCloud["☁️ Google Cloud Serverless (asia-south1 Mumbai)"]
+        CR["🚀 Google Cloud Run (Node.js 22 HTTP Server)"]
+        CS["⏰ Cloud Scheduler (1m Secured Cron)"]
     end
 
-    subgraph BedrockSuite["🧠 Amazon Bedrock AI & Voice Suite"]
-        NOVA_MICRO["🧠 Amazon Nova Micro (Reasoning & Tools)"]
-        NOVA_LITE["👁️ Amazon Nova Lite (Multimodal Vision OCR)"]
-        TITAN_EMBED["⚡ Amazon Titan Text Embeddings v2 (RAG)"]
-        POLLY["🎙️ Amazon Polly (Spoken Audio Synthesis)"]
+    subgraph VertexAISuite["🧠 Vertex AI & Google Cloud AI"]
+        MUSE["⚡ Meta Muse Ember 1.0 (1M Context Reasoning, Tools & Vision)"]
+        EMBED["🔍 Gemini Embedding 001 (512d RAG Vectors)"]
+        TTS["🎙️ Google Cloud TTS (en-IN-Wavenet-B Voice)"]
     end
 
-    subgraph DataLayer["📦 Data Layer"]
-        MONGO[("📦 MongoDB Atlas (Vector Search & Knowledge Store)")]
+    subgraph DataAndMCP["📦 Data & External MCP"]
+        MONGO[("📦 MongoDB Atlas (Users, History, Vector Store)")]
+        SPW["💳 SpendWise MCP Server (/api/mcp on Vercel)"]
     end
 
-    TG <-->|"Webhooks / Updates"| LAMBDA
-    MINI <-->|"REST API"| LAMBDA
-    ADMIN <-->|"REST API"| LAMBDA
+    TG <-->|"Webhooks"| CR
+    MINI <-->|"REST API"| CR
+    ADMIN <-->|"REST API"| CR
 
-    EB -->|"Scheduled 5m Ping"| LAMBDA
-    LAMBDA -->|"Reasoning & Tool Execution"| NOVA_MICRO
-    LAMBDA -->|"Multimodal Image OCR"| NOVA_LITE
-    LAMBDA -->|"512d Vector Embeddings"| TITAN_EMBED
-    LAMBDA -->|"Spoken Voice Notes"| POLLY
-    LAMBDA -->|"Vector Search & Data Persistence"| MONGO
+    CS -->|"1m Trigger (x-cron-secret)"| CR
+    CR -->|"Stateless Tools & Vision"| MUSE
+    CR -->|"512d Embeddings"| EMBED
+    CR -->|"OGG_OPUS Voice Notes"| TTS
+    CR <-->|"Persistence & Cosine RAG"| MONGO
+    CR <-->|"JSON-RPC 2.0 MCP Tools"| SPW
 ```
 
 ---
 
 ## 🌟 Superpowers & Core Features
 
-### 🧠 1. Amazon Bedrock Foundation Models & Multimodal Vision
-* **Amazon Nova Micro (`apac.amazon.nova-micro-v1:0`):** Ultra-low latency reasoning, conversational planning, structured JSON function tool execution, and contextual memory operations.
-* **Amazon Nova Lite (`apac.amazon.nova-lite-v1:0`):** Multimodal document & image analysis — snap a photo of handwritten notes or a whiteboard checklist and AtharvaOS extracts, schedules, and categorizes tasks automatically.
-* **Amazon Titan Text Embeddings v2 (`amazon.titan-embed-text-v2:0`):** Semantic vector retrieval for long-term user memory and knowledge base context.
+### 🧠 1. Vertex AI Foundation Models & Multimodal Vision
+* **Meta Muse Ember (`meta/muse-ember-1.0` via Vertex AI Global):** Ultra-fast agentic reasoning (`minimal` / tunable effort), 1M-token context window, structured tool execution, and native multimodal image analysis (snap a photo of handwritten notes, receipts, or a whiteboard checklist).
+* **Groq & AWS Bedrock Failover:** Automatic failover chain supporting `groqPool` (`openai/gpt-oss-120b`, `qwen/qwen3.8-27b`) and optional AWS Bedrock Nova Lite if configured.
+* **Vertex AI `gemini-embedding-001` (512d):** High-precision normalized vector embeddings generated in `asia-south1` for long-term user memory and semantic recall.
 
 ### 🔍 2. RAG Second Brain & Semantic Vector Search
-* **Semantic Vector Retrieval:** Uses Amazon Bedrock's **`amazon.titan-embed-text-v2:0`** in `ap-south-1` to generate 512-dimension normalized embeddings for every task, note, goal, bookmark, and study plan.
-* **Instant Historical Recall:** Performs vector cosine similarity search across your entire historical knowledge base on every query. Ask *"What did I plan for Rust?"* or *"What did I note down about OS assignments?"* and AtharvaOS grounds its response in your past records.
-* **Zero-Hallucination Context Grounding:** Injects real-time semantic context into LLM prompts without blowing context windows or incurring high token costs.
+* Generates normalized 512-dimension embeddings for every task, note, goal, bookmark, and study plan.
+* Performs parallelized MongoDB Atlas + cosine-similarity retrieval in `aiService` to ground responses in historical user records without bloated context or leaked metadata.
 
-### 🎙️ 3. Amazon Polly AI Voice Notes (`/speak`)
-* **Spoken Audio Briefings:** Generates native Telegram voice notes using Amazon Polly's **Matthew** neural voice.
-* **Speech Pronunciation Sanitizer:** Automatically scrubs Markdown symbols, code blocks, bullet points, and URLs into smooth conversational speech.
-* **Slash Commands & Natural Triggers:** Trigger via `/speak <prompt>`, `/voice <prompt>`, `/audio <prompt>`, or by simply asking *"speak to me"* or *"bol ke batao"*.
-* **Daily Quota Governance:** Unlimited voice synthesis for the Creator/Owner; 5 free notes per day for guests.
+### 💳 3. SpendWise MCP Expense Tracker (`/spendwise`)
+* Connects securely to [SpendWise](https://spend-wise-money.vercel.app) over **Anthropic Model Context Protocol (MCP) JSON-RPC 2.0**.
+* Supports **all SpendWise MCP tools** including logging transactions, wallet balance summaries, monthly budgets (`set_budget`), bill splits (`split_expense`), and peer debt settlements (`get_debts`, `settle_debt`).
+* **Deterministic Receipts & Forced Tool Execution:** Expense intents enforce strict tool execution and code-formatted receipts so balances are never hallucinated.
+* **Customizable Display (`/spendwise settings`):** Toggle whether updated Online/Cash balances appear (`ON` by default) or monthly total spend appears (`OFF` by default).
 
-### ⏰ 4. Automated Daily Briefings & Granular User Toggles
-* **8:00 AM Morning Game Plan:** Prioritizes today's urgent deadlines, focus items, and daily momentum.
-* **10:00 PM Nightly Accountability Check-In:** Reviews completed wins and highlights pending tasks before bed.
-* **1-Tap Interactive Control Hub (`/reminders` / `/daily`):** Easily turn ON/OFF 8 AM Morning Briefings, 10 PM Night Check-Ins, or all daily reminders with instant button toggles.
-* **Natural Voice/Text Controls:** Simply tell the bot *"stop morning messages"*, *"disable nightly check-in"*, or *"mute daily reminders"*.
+### 🔖 4. Instant Zero-Censorship Bookmarking (`/bookmark` & `/bookmarks`)
+* Save any link, tutorial, repository, article, or personal resource via `/bookmark <url> [title]`, `bookmark "https://..."`, or by replying `/bookmark` to any message containing a URL.
+* View saved links anytime with `/bookmarks` and 1-tap open/delete inline buttons.
 
-### 👥 5. Group Privacy & Direct Slash Commands (`/ask` / `/ai`)
-* **Strict Group Privacy Guardrail:** Automated personal reminders and daily summaries are **strictly excluded from group chats** to ensure your data stays 100% private.
-* **Direct Group Queries (`/ask <question>`):** Group members can query the bot with `/ask`, `/ai`, or by tagging `@Atharva_Produtivity_Bot`.
-* **Stateless Mention Parser:** Robust mention parsing ensures instant responses across all Telegram client variants.
+### 🎙️ 5. Natural AI Voice Notes (`/speak`)
+* Generates native `OGG_OPUS` Telegram voice notes using **Google Cloud Text-to-Speech (`en-IN-Wavenet-B`)** — naturally handles both English and Hinglish phrasing (4M free characters/month free tier).
+* Supports slash commands (`/speak <prompt>`, `/voice`, `/bol`) and natural triggers (*"bol ke batao"*, *"speak to me"*).
+* Includes AWS Polly `Matthew` fallback if AWS credentials are provided.
 
-### 📱 6. Telegram Mini App (Flo 101 Design)
-* **Safe Sandbox Experience:** Accessible via the Telegram menu button `[🔲 Open AtharvaOS]` or chat menu.
-* **Interactive SVG Progress Ring:** Real-time completion metrics, dynamic category filtering, and micro-animations.
-* **Project-Task Hierarchy:** Organize subtasks neatly inside high-level project containers.
+### ⏰ 6. Automated Briefings & 1-Minute Precision Reminders (`/reminders`)
+* **1-Minute Cloud Scheduler Cron (`/cron`):** Precision one-time and recurring (`daily`, `weekdays`, `weekly`, `monthly`) reminders delivered reliably in IST.
+* **8:00 AM Morning Game Plan & 10:00 PM Nightly Check-In:** Interactive 1-tap toggle switches in `/reminders` or natural language controls (*"stop morning messages"*).
 
-### 💬 7. Human-Paced Multi-Bubble Messaging
-* **Conversational Pacing:** Automatically breaks multi-paragraph AI answers into natural multi-bubble messages.
-* **Micro-Typing Simulation:** Displays live `"typing"` indicators between message bubbles for an organic conversation flow.
+### 📱 7. Telegram Mini App & Group Privacy Guardrails
+* Group chats automatically exclude private reminders/tasks and respond only to direct `/ask`, `/ai`, or bot mentions/replies.
+* Includes a companion Telegram Mini App (`webapp/`) backed by the Cloud Run REST API.
 
 ---
 
@@ -101,18 +95,19 @@ flowchart TD
 | `/start` | Activate AtharvaOS and initialize your profile | `/start` |
 | `/tasks` | View pending tasks organized by priority and urgency | `/tasks` |
 | `/today` | Generate today's personalized action plan | `/today` |
-| `/ask <query>` | Ask any question directly in DMs or group chats | `/ask what is dynamic programming?` |
-| `/speak <prompt>` | Receive a spoken AI Voice Note (Amazon Polly Matthew voice) | `/speak Summarize my focus for today!` |
-| `/reminders` | Interactive dashboard to view reminders & toggle morning/night briefings | `/reminders` |
-| `/goals` | View long-term objectives and habit trackers | `/goals` |
+| `/ask <query>` | Ask any question directly in DMs or group chats | `/ask explain quicksort` |
+| `/speak <prompt>` | Receive a spoken AI Voice Note (Google Cloud Indian Voice) | `/speak Summarize my focus for today!` |
+| `/reminders` | Interactive dashboard to manage reminders & morning/night briefings | `/reminders` |
+| `/goals` | Track long-term objectives and milestones | `/goals` |
 | `/reflections` | View your 7-day retrospective growth log | `/reflections` |
-| `/done <id>` | Mark a specific task completed by ID | `/done 6a813d35...` |
-| `/delete <id>` | Delete a specific task or reminder | `/delete 6a813d35...` |
-| `/bookmark <url> [title]` | Save any link, video, article, or resource directly without censorship | `/bookmark https://github.com/my-project My Repo` |
+| `/bookmark <url> [title]` | Save any link, video, or resource directly | `/bookmark https://github.com/my-repo Repo` |
 | `/bookmarks` | View all saved bookmarks with 1-tap open & delete buttons | `/bookmarks` |
-| `/spendwise` | Connect SpendWise AI Expense Tracker & view balances | `/spendwise` |
+| `/spendwise` | Connect SpendWise MCP & toggle receipt balances/monthly spend | `/spendwise settings` |
+| `/done [1 \| title]` | Mark a task completed by list number or keyword | `/done 1` |
+| `/delete [item]` | Delete a specific task, reminder, or bookmark | `/delete reminders` |
 | `/motivate` | Instant high-energy motivation shot 🔥 | `/motivate` |
-| `/roast` | Playful, witty Hinglish roast 😂 | `/roast` |
+| `/roast` | Playful Hinglish roast 😂 | `/roast` |
+| `/admin` / `/stats` | Live system metrics & Vertex AI health (Owner only) | `/stats` |
 | `/help` | Complete interactive command guide | `/help` |
 
 ---
@@ -133,27 +128,37 @@ BOT_TOKEN=1234567890:ABCdefGHIjklMNOpqrsTUVwxyz
 CHAT_ID=5275149287
 MONGO_URI=mongodb+srv://user:pass@cluster0.mongodb.net/atharvaos?retryWrites=true&w=majority
 
-# Amazon Bedrock & AWS Services (ap-south-1)
-AWS_REGION=ap-south-1
-AWS_ACCESS_KEY_ID=your_aws_access_key
-AWS_SECRET_ACCESS_KEY=your_aws_secret_key
-BEDROCK_LLM_MODEL_ID=apac.amazon.nova-micro-v1:0
-BEDROCK_EMBEDDING_MODEL_ID=amazon.titan-embed-text-v2:0
+# Google Cloud & Vertex AI
+GOOGLE_CLOUD_PROJECT=atharvaos-prod
+GCP_LOCATION=asia-south1
+VERTEX_LLM_MODEL_ID=muse-ember-1.0
+VERTEX_EMBEDDING_MODEL_ID=gemini-embedding-001
+VERTEX_EMBEDDING_LOCATION=asia-south1
+GCP_TTS_VOICE=en-IN-Wavenet-B
+CRON_SECRET=your_random_cron_secret
 
-# Admin Secret
+# Optional Fallbacks (Groq / AWS)
+GROQ_API_KEY=gsk_...
 ADMIN_SECRET=your_admin_secret
 ```
 
-### 3. Run Embedding Backfill (One-time Setup)
+*(For local GCP Vertex AI / TTS testing, authenticate ADC once with `gcloud auth application-default login` and set `GCP_ENABLE_LOCAL=true`.)*
+
+### 3. Run Embedding Backfill (If switching embedding models)
 ```bash
-# Embed all existing historical MongoDB records with Titan v2
-node scripts/backfillEmbeddings.js
+node scripts/backfillEmbeddings.js --force
 ```
 
-### 4. Run Locally
+### 4. Run Tests & Local Server
 ```bash
-# Start Telegram Polling Bot
+# Run unit & integration suite
+npm test
+
+# Start Telegram Polling Bot locally
 npm start
+
+# Start Cloud Run HTTP Server locally (port 8080)
+npm run start:gcp
 
 # Run Local Admin Console (optional)
 npm run admin
@@ -161,22 +166,28 @@ npm run admin
 
 ---
 
-## 🚀 Cloud Deployment
+## 🚀 Google Cloud Deployment (`asia-south1`)
 
-### AWS Lambda CI/CD (GitHub Actions)
-The repository includes automated CI/CD (`.github/workflows/deploy.yml`) that builds, packages, and deploys updates to AWS Lambda whenever changes are pushed to `main`.
+AtharvaOS runs cleanly on **Cloud Run** with zero VPC overhead and budget/scaling caps:
 
-Required **GitHub Actions Secrets**:
-* `AWS_ACCESS_KEY_ID` *(Lambda Deploy Role)*
-* `AWS_SECRET_ACCESS_KEY` *(Lambda Deploy Role)*
-* `BEDROCK_AWS_ACCESS_KEY_ID` *(Bedrock Nova, Titan & Polly Access)*
-* `BEDROCK_AWS_SECRET_ACCESS_KEY` *(Bedrock Nova, Titan & Polly Access)*
-* `BEDROCK_AWS_REGION` *(Default: `ap-south-1`)*
-* `BEDROCK_LLM_MODEL_ID` *(Default: `apac.amazon.nova-micro-v1:0`)*
-* `BEDROCK_EMBEDDING_MODEL_ID` *(Default: `amazon.titan-embed-text-v2:0`)*
-* `BOT_TOKEN`
-* `MONGO_URI`
-* `CHAT_ID`
+```bash
+gcloud run deploy atharvaos-bot \
+  --source . \
+  --region=asia-south1 \
+  --platform=managed \
+  --allow-unauthenticated \
+  --service-account=atharvaos-runner@atharvaos-prod.iam.gserviceaccount.com \
+  --max-instances=2 \
+  --memory=512Mi \
+  --cpu=1
+```
+
+Link Telegram webhook to your Cloud Run URL:
+```bash
+node setWebhook.js https://<your-cloud-run-url>/
+```
+
+*(Legacy AWS Lambda manual rollback workflow remains preserved in [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) via `workflow_dispatch`.)*
 
 ---
 

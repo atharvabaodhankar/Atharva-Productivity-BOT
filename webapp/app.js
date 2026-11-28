@@ -1,6 +1,6 @@
 // AtharvaOS Dual-Color (Flo 101) Mini App Controller with Project-Task Hierarchy Support
 
-const API_BASE_URL = "https://ged2lb24hngndlzk5b73dmvdqy0ydsmo.lambda-url.ap-south-1.on.aws/api";
+const API_BASE_URL = "https://atharvaos-bot-855911287298.asia-south1.run.app/api";
 const OWNER_CHAT_ID = "5275149287";
 
 // 1. Initialize Telegram WebApp SDK

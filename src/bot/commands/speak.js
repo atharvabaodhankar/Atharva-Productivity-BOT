@@ -24,7 +24,7 @@ module.exports = (bot) => {
       if (!prompt) {
         const remainingTag = quota.isOwner ? "Unlimited (Creator POV)" : `${quota.remaining} remaining today`;
         return ctx.reply(
-          `🎙️ <b>AtharvaOS AI Voice Copilot (Matthew Voice)</b>\n\n` +
+          `🎙️ <b>AtharvaOS AI Voice Copilot</b>\n\n` +
           `Usage: <code>/speak &lt;your question or prompt&gt;</code>\n\n` +
           `<b>Examples:</b>\n` +
           `• <code>/speak Give me a high-energy motivational speech!</code>\n` +
@@ -46,7 +46,7 @@ module.exports = (bot) => {
         telegramMessageId: ctx.message.message_id,
       });
 
-      // 4. Generate AI response via Groq askAI
+      // 4. Generate AI response
       const replyText = await askAI({
         message: `${prompt}\n\n[Note: Please reply concisely in a conversational spoken tone under 70 words, suitable for a voice note speech.]`,
         chatId,
@@ -56,13 +56,15 @@ module.exports = (bot) => {
 
       // 5. Synthesize speech and send native Telegram Voice Note
       try {
+        const { isGcpConfigured } = require("../../config/gcpAuth");
+        const voiceEngine = isGcpConfigured() ? "Google Cloud Indian Voice" : "Matthew (AWS Polly)";
         const remainingStr = quota.isOwner ? "Creator Clearance" : `${quota.remaining} voice notes left today`;
         await sendAiVoiceReply(bot, chatId, replyText, {
-          caption: `🎙️ <b>AtharvaOS Voice Note</b>\n\n<i>Voice: Matthew (AWS Polly) • ${remainingStr}</i>`,
+          caption: `🎙️ <b>AtharvaOS Voice Note</b>\n\n<i>Voice: ${voiceEngine} • ${remainingStr}</i>`,
           replyToMessageId: isGroup ? ctx.message.message_id : undefined,
         });
       } catch (voiceErr) {
-        console.error("Polly Voice Dispatch Error:", voiceErr);
+        console.error("Voice Dispatch Error:", voiceErr);
         await ctx.reply(
           `🎙️ <i>(Voice audio fallback — ${voiceErr.name || "Error"}: ${voiceErr.message || "Synthesis failed"})</i>\n\n${replyText}`,
           { parse_mode: "HTML", reply_to_message_id: isGroup ? ctx.message.message_id : undefined }

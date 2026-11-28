@@ -13,7 +13,7 @@ Hey <b>${name}</b>! Here is what I can do for you:
 • <b>Schedule Reminders:</b> <i>"Remind me in 15 mins to stretch"</i>, <i>"Remind me daily at 8 PM to read"</i>
 • <b>Manage Briefings:</b> <i>"Stop morning messages"</i>, <i>"Turn off nightly check-in"</i>, <i>"Mute daily reminders"</i>
 • <b>Set Goals & Habits:</b> <i>"Goal: 5km run every morning"</i>, <i>"Note down: ideas for side project"</i>
-• <b>Spoken Voice Briefings:</b> Ask <i>"bol ke batao"</i>, <i>"speak to me"</i>, or <code>/speak &lt;prompt&gt;</code> for Amazon Polly Matthew AI voice notes! 🎙️
+• <b>Spoken Voice Briefings:</b> Ask <i>"bol ke batao"</i>, <i>"speak to me"</i>, or <code>/speak &lt;prompt&gt;</code> for natural AI voice notes! 🎙️
 
 📋 <b>Quick Slash Commands:</b>
 • <code>/tasks</code> — View pending tasks with priority badges & 1-tap complete buttons
@@ -22,7 +22,7 @@ Hey <b>${name}</b>! Here is what I can do for you:
 • <code>/reminders</code> — Interactive hub to manage reminders & briefing schedules
 • <code>/goals</code> — Track your long-term goals & milestones
 • <code>/reflections</code> — View your 7-day retrospective self-growth log
-• <code>/speak &lt;prompt&gt;</code> — Spoken AI Voice Note synthesized via Amazon Polly
+• <code>/speak &lt;prompt&gt;</code> — Spoken AI Voice Note synthesized via Google Cloud TTS
 • <code>/bookmark &lt;link&gt; [title]</code> — Save any link, video, or URL directly to second brain
 • <code>/bookmarks</code> — View all saved bookmarks with 1-tap open & delete buttons
 • <code>/delete</code> — Interactive menu to delete specific tasks or reminders

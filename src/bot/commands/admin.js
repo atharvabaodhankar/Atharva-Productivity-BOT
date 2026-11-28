@@ -1,7 +1,8 @@
 const { getSystemMetrics } = require("../../services/statsService");
 const { getPendingTasks, getReminders } = require("../../services/memoryService");
 const { sendAiVoiceReply } = require("../../services/voiceService");
-const { executeBedrockConverse, isBedrockConfigured } = require("../../ai/bedrockService");
+const { executeVertexConverse, isVertexConfigured } = require("../../ai/vertexService");
+const { executeBedrockConverse } = require("../../ai/bedrockService");
 const { CHAT_ID } = require("../../config/env");
 const { Markup } = require("telegraf");
 
@@ -23,7 +24,7 @@ function getCreatorKeyboard() {
       Markup.button.callback("🎙️ Test Voice Note", "cb_creator_voice"),
     ],
     [
-      Markup.button.callback("🧠 Bedrock Health", "cb_creator_bedrock"),
+      Markup.button.callback("🧠 AI Engine Health", "cb_creator_bedrock"),
     ],
   ]);
 }
@@ -116,34 +117,52 @@ module.exports = (bot) => {
     try {
       await ctx.answerCbQuery("Synthesizing voice briefing... 🎙️");
       const chatId = ctx.chat?.id || ctx.from?.id;
+      const onGcp = isVertexConfigured();
       await sendAiVoiceReply(
         bot,
         chatId,
-        "Hey Atharva! Systems are all operational on Amazon Bedrock and AWS Lambda. Let's conquer the day!",
-        { caption: "🎙️ <i>Amazon Polly Matthew Voice Test</i>" }
+        onGcp
+          ? "Hey Atharva! Systems are all operational on Google Cloud Run and Vertex AI Muse Ember. Let's conquer the day!"
+          : "Hey Atharva! Systems are all operational. Let's conquer the day!",
+        {
+          caption: onGcp
+            ? "🎙️ <i>Google Cloud Indian Voice Test</i>"
+            : "🎙️ <i>Amazon Polly Matthew Voice Test</i>",
+        }
       );
     } catch (err) {
       console.error("cb_creator_voice error:", err);
-      ctx.reply("❌ Polly voice test error: " + err.message);
+      ctx.reply("❌ Voice test error: " + err.message);
     }
   });
 
-  // 5. Test Bedrock Health Check
+  // 5. Test AI Engine Health Check
   bot.action("cb_creator_bedrock", async (ctx) => {
     if (!isOwner(ctx)) return ctx.answerCbQuery("⛔ Owner access only.");
     try {
-      await ctx.answerCbQuery("Pinging Amazon Bedrock... 🧠");
+      const useVertex = isVertexConfigured();
+      await ctx.answerCbQuery(useVertex ? "Pinging Vertex AI Muse Ember... 🧠" : "Pinging AI Engine... 🧠");
       const start = Date.now();
-      const res = await executeBedrockConverse({
-        messages: [{ role: "user", content: "Ping! Confirm system status in 8 words." }],
-        systemPrompt: "You are AtharvaOS core.",
-      });
+      const res = useVertex
+        ? await executeVertexConverse({
+            messages: [{ role: "user", content: "Ping! Confirm system status in 8 words." }],
+            systemPrompt: "You are AtharvaOS core.",
+          })
+        : await executeBedrockConverse({
+            messages: [{ role: "user", content: "Ping! Confirm system status in 8 words." }],
+            systemPrompt: "You are AtharvaOS core.",
+          });
       const latency = Date.now() - start;
 
+      const engineName = useVertex ? "VERTEX AI (MUSE EMBER) HEALTH CHECK" : "AMAZON BEDROCK HEALTH CHECK";
+      const modelId = useVertex
+        ? process.env.VERTEX_LLM_MODEL_ID || "muse-ember-1.0"
+        : process.env.BEDROCK_LLM_MODEL_ID || "apac.amazon.nova-lite-v1:0";
+
       ctx.reply(
-        `🟢 *AMAZON BEDROCK HEALTH CHECK*\n` +
+        `🟢 *${engineName}*\n` +
         `━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-        `• Model: \`apac.amazon.nova-micro-v1:0\`\n` +
+        `• Model: \`${modelId}\`\n` +
         `• Status: *Online & Responding*\n` +
         `• Round-trip Latency: *${latency} ms*\n` +
         `• AI Response: _"${res}"_`,
@@ -151,7 +170,7 @@ module.exports = (bot) => {
       );
     } catch (err) {
       console.error("cb_creator_bedrock error:", err);
-      ctx.reply("❌ Bedrock ping error: " + err.message);
+      ctx.reply("❌ AI engine ping error: " + err.message);
     }
   });
 };

@@ -654,6 +654,19 @@ it("extracts assistant text from Vertex Responses API output blocks", () => {
   assert.strictEqual(out, "Done bhai!");
 });
 
+it("detects GCP runtime config via K_SERVICE cleanly", () => {
+  const { isGcpConfigured } = require("../src/config/gcpAuth");
+  const prevProj = process.env.GOOGLE_CLOUD_PROJECT;
+  const prevK = process.env.K_SERVICE;
+  process.env.GOOGLE_CLOUD_PROJECT = "atharvaos-prod";
+  process.env.K_SERVICE = "atharvaos-bot";
+  assert.strictEqual(isGcpConfigured(), true);
+  if (prevProj === undefined) delete process.env.GOOGLE_CLOUD_PROJECT;
+  else process.env.GOOGLE_CLOUD_PROJECT = prevProj;
+  if (prevK === undefined) delete process.env.K_SERVICE;
+  else process.env.K_SERVICE = prevK;
+});
+
 // Summary
 console.log(`\n========================================`);
 console.log(`Results: ${passed} / ${total} tests passed! ✨`);

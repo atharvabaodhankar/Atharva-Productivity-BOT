@@ -318,9 +318,11 @@ module.exports = (bot) => {
         if (quota.allowed) {
           try {
             await ctx.sendChatAction("record_voice");
+            const { isGcpConfigured } = require("../../config/gcpAuth");
+            const voiceLabel = isGcpConfigured() ? "Google Cloud Indian Voice" : "Matthew (AWS Polly)";
             const remainingTag = quota.isOwner ? "Creator Clearance" : `${quota.remaining} voice notes left today`;
             const sentVoice = await sendAiVoiceReply(bot, chatId, reply, {
-              caption: `🎙️ <b>AtharvaOS Voice Note</b>\n\n<i>Voice: Matthew (AWS Polly) • ${remainingTag}</i>`,
+              caption: `🎙️ <b>AtharvaOS Voice Note</b>\n\n<i>Voice: ${voiceLabel} • ${remainingTag}</i>`,
               replyToMessageId: isGroup ? ctx.message.message_id : undefined,
             });
 

@@ -7,10 +7,10 @@ const IS_LOCAL_DEV =
   window.location.port === "4000" ||
   window.location.port === "5500";
 
-const REMOTE_API_BASE = "https://ged2lb24hngndlzk5b73dmvdqy0ydsmo.lambda-url.ap-south-1.on.aws/api";
+const REMOTE_API_BASE = "https://atharvaos-bot-855911287298.asia-south1.run.app/api";
 const OWNER_CHAT_ID = "5275149287";
 
-// Helper to resolve API endpoint seamlessly across Local Node Server (port 4000 / Live Server) & Production Lambda
+// Helper to resolve API endpoint seamlessly across Local Node Server (port 4000 / Live Server) & Production Cloud Run
 function getApiUrl(path) {
   const cleanPath = path.startsWith("/") ? path : `/${path}`;
   if (IS_LOCAL_DEV) {
