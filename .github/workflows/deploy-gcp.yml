@@ -1,0 +1,60 @@
+name: Deploy AtharvaOS Bot to Google Cloud Run
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  test-and-deploy:
+    name: Test & Deploy to Cloud Run (asia-south1)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run unit & integration tests
+        run: npm test
+
+      - name: Authenticate to Google Cloud (Zero-Secret OIDC)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: 'projects/855911287298/locations/global/workloadIdentityPools/github-pool/providers/github-provider'
+          service_account: 'atharvaos-github-deployer@atharvaos-prod.iam.gserviceaccount.com'
+
+      - name: Setup Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Deploy to Google Cloud Run (asia-south1)
+        run: |
+          gcloud run deploy atharvaos-bot \
+            --source . \
+            --region=asia-south1 \
+            --project=atharvaos-prod \
+            --service-account=atharvaos-runner@atharvaos-prod.iam.gserviceaccount.com \
+            --max-instances=2 \
+            --memory=512Mi \
+            --cpu=1 \
+            --concurrency=40 \
+            --timeout=60 \
+            --allow-unauthenticated \
+            --quiet
+
+      - name: Verify live Cloud Run health
+        run: |
+          curl -fsSL https://atharvaos-bot-855911287298.asia-south1.run.app/health
