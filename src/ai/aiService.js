@@ -6,6 +6,7 @@ const { buildSystemPrompt } = require("./promptEngine");
 const { parseUserDate } = require("../utils/dateHelper");
 const { generateEmbedding } = require("../services/embeddingService");
 const { retrieveRelevantMemories, formatRagContext } = require("../services/ragService");
+const { maybeSaveAutoMemories } = require("../services/autoMemoryService");
 const Memory = require("../models/Memory");
 const User = require("../models/User");
 const mongoose = require("mongoose");
@@ -465,6 +466,10 @@ async function askAI({
 
   const memories = isGroup ? [] : [...activeReminders, ...otherMemories];
   const ragContext = relevantMemories.length > 0 ? formatRagContext(relevantMemories, user?.timezone) : "";
+
+  if (!isGroup && !base64ImageUrl && !isExpenseLoggingIntent(textPrompt)) {
+    maybeSaveAutoMemories(chatId, textPrompt).catch(() => {});
+  }
 
   const systemPrompt = buildSystemPrompt({
     user,

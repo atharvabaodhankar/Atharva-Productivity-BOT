@@ -36,13 +36,15 @@ require("./commands/groupToggle")(bot);
 require("./commands/speak")(bot);
 require("./commands/spendwise")(bot);
 require("./commands/bookmark")(bot);
+require("./commands/memories")(bot);
 require("./commands/ask")(bot);
 require("./commands/help")(bot);
 
-// 3. Attach message, photo, video & voice handlers
+// 3. Attach message, photo, video, voice & inline handlers
 require("./handlers/textHandler")(bot);
 require("./handlers/photoHandler")(bot);
 require("./handlers/videoHandler")(bot);
 require("./handlers/voiceHandler")(bot);
+require("./handlers/inlineHandler")(bot);
 
 module.exports = bot;

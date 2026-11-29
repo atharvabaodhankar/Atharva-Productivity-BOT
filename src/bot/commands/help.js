@@ -25,6 +25,7 @@ Hey <b>${name}</b>! Here is what I can do for you:
 • <code>/speak &lt;prompt&gt;</code> — Spoken AI Voice Note synthesized via Google Cloud TTS
 • <code>/bookmark &lt;link&gt; [title]</code> — Save any link, video, or URL directly to second brain
 • <code>/bookmarks</code> — View all saved bookmarks with 1-tap open & delete buttons
+• <code>/memories [keyword]</code> — Browse &amp; search your Second Brain auto-memories 🧠
 • <code>/delete</code> — Interactive menu to delete specific tasks or reminders
 • <code>/spendwise</code> — Connect SpendWise AI Expense Tracker & manage finances
 • <code>/motivate</code> — Instant high-voltage motivation boost 🔥

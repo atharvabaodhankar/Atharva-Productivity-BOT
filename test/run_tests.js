@@ -1197,6 +1197,67 @@ async function itAsync(name, fn) {
     assert.strictEqual(res.toISOString(), "2026-11-30T03:30:00.000Z");
   });
 
+  // 11. Silent Auto-Memory (/memories) & Telegram Inline Mode Tests
+  console.log("🧠 11. Silent Auto-Memory & Inline Mode Tests:");
+
+  await itAsync("filters chatter vs durable personal messages in autoMemoryService", async () => {
+    const { shouldAttemptAutoMemory, parseFactsJson } = require("../src/services/autoMemoryService");
+    assert.strictEqual(shouldAttemptAutoMemory("hi"), false);
+    assert.strictEqual(shouldAttemptAutoMemory("/memories"), false);
+    assert.strictEqual(shouldAttemptAutoMemory("ok bro"), false);
+    assert.strictEqual(shouldAttemptAutoMemory("My sister's birthday is October 12 and she loves coffee"), true);
+
+    const parsed = parseFactsJson("```json\n{\"facts\":[{\"content\":\"Sister's birthday is Oct 12\",\"category\":\"date\"}]}\n```");
+    assert.strictEqual(parsed.length, 1);
+    assert.strictEqual(parsed[0].content, "Sister's birthday is Oct 12");
+    assert.strictEqual(parsed[0].category, "date");
+    assert.deepStrictEqual(parseFactsJson("not-json"), []);
+  });
+
+  await itAsync("builds /memories view with auto-memory badges, forget buttons, and HTML escaping", async () => {
+    const { buildMemoriesView } = require("../src/bot/commands/memories");
+    const emptyView = buildMemoriesView([]);
+    assert.ok(emptyView.message.includes("Second Brain is empty"));
+
+    const view = buildMemoriesView([
+      { _id: "507f1f77bcf86cd799439011", content: "Allergic to <peanuts>", tags: ["auto-memory", "health"] },
+      { _id: "507f1f77bcf86cd799439012", content: "Manual note", tags: [] },
+    ]);
+    assert.ok(view.message.includes("&lt;peanuts&gt;"));
+    assert.ok(view.message.includes("🧠"));
+    assert.ok(view.message.includes("📝"));
+    assert.strictEqual(view.reply_markup.inline_keyboard[0][0].callback_data, "mem_del_507f1f77bcf86cd799439011");
+    assert.strictEqual(view.reply_markup.inline_keyboard[0][1].callback_data, "mem_del_507f1f77bcf86cd799439012");
+  });
+
+  await itAsync("registers inlineHandler and builds valid Telegram inline article results", async () => {
+    const registerInlineHandler = require("../src/bot/handlers/inlineHandler");
+    let registeredEvent = null;
+    let registeredFn = null;
+    const mockBot = {
+      on: (event, fn) => {
+        registeredEvent = event;
+        registeredFn = fn;
+      },
+    };
+    registerInlineHandler(mockBot);
+    assert.strictEqual(registeredEvent, "inline_query");
+    assert.strictEqual(typeof registeredFn, "function");
+
+    const bmRes = registerInlineHandler.buildBookmarkInlineResult({
+      _id: "507f1f77bcf86cd799439013",
+      content: "SpendWise <Docs>",
+      url: "https://example.com",
+    });
+    assert.strictEqual(bmRes.type, "article");
+    assert.ok(bmRes.input_message_content.message_text.includes("SpendWise &lt;Docs&gt;"));
+
+    const aiRes = registerInlineHandler.buildAiInlineResult("2+2", "4 <exact>");
+    assert.strictEqual(aiRes.type, "article");
+    assert.strictEqual(aiRes.input_message_content.parse_mode, "HTML");
+    assert.ok(aiRes.input_message_content.message_text.includes("4 &lt;exact&gt;"));
+  });
+
   // Summary
   console.log(`\n========================================`);
   console.log(`Results: ${passed} / ${total} tests passed! ✨`);
