@@ -229,5 +229,141 @@ module.exports = (bot) => {
       } catch (e) {}
     }
   });
+
+  // 1-Tap Reminder Alert Actions: Done, Snooze 15m, Tomorrow 9 AM
+  bot.action(/^rem_done_(.+)$/, async (ctx) => {
+    try {
+      const remId = ctx.match[1];
+      const chatId = ctx.chat?.id || ctx.from?.id;
+      const updated = await Memory.findOneAndUpdate(
+        { _id: remId, chatId },
+        { completed: true, reminderSent: true },
+        { new: true }
+      );
+      if (!updated) {
+        return ctx.answerCbQuery("Reminder not found or already removed.");
+      }
+
+      await ctx.answerCbQuery("✅ Marked as done!");
+      const origText = escapeHtmlBasic(ctx.callbackQuery?.message?.text || updated.content);
+      await ctx.editMessageText(`${origText}\n\n✅ <b>Completed</b>`, {
+        parse_mode: "HTML",
+        reply_markup: { inline_keyboard: [] },
+      }).catch(() => {});
+    } catch (err) {
+      console.error("rem_done error:", err);
+      await ctx.answerCbQuery("Could not mark as done.", { show_alert: true }).catch(() => {});
+    }
+  });
+
+  bot.action(/^rem_snooze15_(.+)$/, async (ctx) => {
+    try {
+      const remId = ctx.match[1];
+      const chatId = ctx.chat?.id || ctx.from?.id;
+      const item = await Memory.findOne({ _id: remId, chatId });
+      if (!item) {
+        return ctx.answerCbQuery("Reminder not found or already removed.");
+      }
+
+      const snoozeDate = new Date(Date.now() + 15 * 60 * 1000);
+      if (item.isRecurring) {
+        await Memory.create({
+          chatId,
+          type: "reminder",
+          content: item.content,
+          date: snoozeDate,
+          isRecurring: false,
+          reminderSent: false,
+          completed: false,
+        });
+      } else {
+        await Memory.findOneAndUpdate(
+          { _id: remId, chatId },
+          { date: snoozeDate, reminderSent: false, completed: false }
+        );
+      }
+
+      const user = await User.findOne({ telegramId: chatId }).lean();
+      const tz = user?.timezone || "Asia/Kolkata";
+      const timeStr = snoozeDate.toLocaleTimeString("en-IN", {
+        timeZone: tz,
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
+      });
+
+      await ctx.answerCbQuery(`⏰ Snoozed until ${timeStr}`);
+      const origText = escapeHtmlBasic(ctx.callbackQuery?.message?.text || item.content);
+      await ctx.editMessageText(`${origText}\n\n⏰ <i>Snoozed 15m (until ${escapeHtmlBasic(timeStr)})</i>`, {
+        parse_mode: "HTML",
+        reply_markup: { inline_keyboard: [] },
+      }).catch(() => {});
+    } catch (err) {
+      console.error("rem_snooze15 error:", err);
+      await ctx.answerCbQuery("Could not snooze reminder.", { show_alert: true }).catch(() => {});
+    }
+  });
+
+  bot.action(/^rem_tomorrow_(.+)$/, async (ctx) => {
+    try {
+      const remId = ctx.match[1];
+      const chatId = ctx.chat?.id || ctx.from?.id;
+      const item = await Memory.findOne({ _id: remId, chatId });
+      if (!item) {
+        return ctx.answerCbQuery("Reminder not found or already removed.");
+      }
+
+      const user = await User.findOne({ telegramId: chatId }).lean();
+      const tz = user?.timezone || "Asia/Kolkata";
+      const tomorrow9Am = getTomorrowNineAm(tz);
+
+      if (item.isRecurring) {
+        await Memory.create({
+          chatId,
+          type: "reminder",
+          content: item.content,
+          date: tomorrow9Am,
+          isRecurring: false,
+          reminderSent: false,
+          completed: false,
+        });
+      } else {
+        await Memory.findOneAndUpdate(
+          { _id: remId, chatId },
+          { date: tomorrow9Am, reminderSent: false, completed: false }
+        );
+      }
+
+      await ctx.answerCbQuery("📅 Moved to tomorrow 9:00 AM");
+      const origText = escapeHtmlBasic(ctx.callbackQuery?.message?.text || item.content);
+      await ctx.editMessageText(`${origText}\n\n📅 <i>Rescheduled for tomorrow at 9:00 AM</i>`, {
+        parse_mode: "HTML",
+        reply_markup: { inline_keyboard: [] },
+      }).catch(() => {});
+    } catch (err) {
+      console.error("rem_tomorrow error:", err);
+      await ctx.answerCbQuery("Could not reschedule reminder.", { show_alert: true }).catch(() => {});
+    }
+  });
 };
+
+function escapeHtmlBasic(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function getTomorrowNineAm(tz = "Asia/Kolkata", now = new Date()) {
+  const localDateStr = now.toLocaleDateString("en-CA", { timeZone: tz });
+  const [y, m, d] = localDateStr.split("-").map(Number);
+  const tomorrowNaiveUtc = Date.UTC(y, m - 1, d + 1, 9, 0, 0, 0);
+  const probe = new Date(tomorrowNaiveUtc);
+  const tzTime = new Date(probe.toLocaleString("en-US", { timeZone: tz }));
+  const utcTime = new Date(probe.toLocaleString("en-US", { timeZone: "UTC" }));
+  const offsetMs = tzTime.getTime() - utcTime.getTime();
+  return new Date(tomorrowNaiveUtc - offsetMs);
+}
+
+module.exports.getTomorrowNineAm = getTomorrowNineAm;
 

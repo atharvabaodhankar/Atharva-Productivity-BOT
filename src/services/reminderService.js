@@ -4,6 +4,19 @@ const User = require("../models/User");
 const { sendSafeTelegramMessage } = require("../utils/telegramFormatter");
 
 // Helper to check if an error is permanent (user blocked, chat not found, bot kicked)
+function buildReminderAlertKeyboard(reminderId) {
+  const id = String(reminderId);
+  return {
+    inline_keyboard: [
+      [
+        { text: "✅ Done", callback_data: `rem_done_${id}` },
+        { text: "⏰ Snooze 15m", callback_data: `rem_snooze15_${id}` },
+        { text: "📅 Tomorrow 9 AM", callback_data: `rem_tomorrow_${id}` },
+      ],
+    ],
+  };
+}
+
 function isTelegramPermanentError(err) {
   const msg = (err?.message || "").toLowerCase();
   const code = err?.response?.error_code || err?.code;
@@ -76,7 +89,9 @@ async function checkUpcomingReminders(bot) {
             message = funReminders[Math.floor(Math.random() * funReminders.length)];
           }
 
-          await sendSafeTelegramMessage(bot, item.chatId, message);
+          await sendSafeTelegramMessage(bot, item.chatId, message, {
+            reply_markup: buildReminderAlertKeyboard(item._id),
+          });
 
           // IF RECURRING REMINDER: Advance date to next occurrence (e.g. tomorrow) and reset reminderSent
           if (item.isRecurring && item.type === "reminder") {
@@ -392,6 +407,7 @@ function startReminderCron(bot) {
 }
 
 module.exports = {
+  buildReminderAlertKeyboard,
   checkUpcomingReminders,
   sendDailySummary,
   sendNightlyReflection,

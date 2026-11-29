@@ -98,7 +98,53 @@ async function executeWithFailover(createParams) {
   throw lastError || new Error("All Groq API keys and fallback models failed.");
 }
 
+const WHISPER_MODELS = [
+  "whisper-large-v3-turbo",
+  "whisper-large-v3",
+];
+
+/**
+ * Transcribe an audio buffer (e.g. Telegram OGG Opus voice note) using Groq Whisper
+ * with automatic API key rotation and model fallback.
+ */
+async function transcribeAudioBuffer(buffer, filename = "voice.ogg", mimeType = "audio/ogg") {
+  if (!buffer || buffer.length === 0) {
+    throw new Error("Audio buffer is empty.");
+  }
+
+  let lastError = null;
+  const totalKeys = Math.max(1, GROQ_API_KEYS.length);
+
+  for (const model of WHISPER_MODELS) {
+    for (let attempt = 0; attempt < totalKeys; attempt++) {
+      try {
+        const client = getNextClient();
+        const file = new File([buffer], filename, { type: mimeType });
+        const result = await client.audio.transcriptions.create({
+          file,
+          model,
+          response_format: "json",
+        });
+        return (result?.text || "").trim();
+      } catch (err) {
+        lastError = err;
+        const isRateLimit =
+          err.status === 429 ||
+          (err.message &&
+            (err.message.includes("429") ||
+              err.message.includes("rate_limit") ||
+              err.message.includes("Too Many Requests")));
+        console.warn(`Groq Whisper failed (${model}, key attempt ${attempt + 1}/${totalKeys}):`, err.message);
+        if (isRateLimit && attempt >= 1) break;
+      }
+    }
+  }
+
+  throw lastError || new Error("All Groq Whisper keys and models failed.");
+}
+
 module.exports = {
   getNextClient,
   executeWithFailover,
+  transcribeAudioBuffer,
 };

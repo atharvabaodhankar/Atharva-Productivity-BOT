@@ -1141,6 +1141,62 @@ async function itAsync(name, fn) {
     }
   });
 
+  // 10. Voice Note Handler & 1-Tap Reminder Alert Actions
+  console.log("🎙️ 10. Voice Handler & 1-Tap Reminder Actions Tests:");
+
+  await itAsync("exports transcribeAudioBuffer from groqPool and rejects empty buffers", async () => {
+    const { transcribeAudioBuffer } = require("../src/ai/groqPool");
+    assert.strictEqual(typeof transcribeAudioBuffer, "function");
+    let threw = false;
+    try {
+      await transcribeAudioBuffer(Buffer.alloc(0));
+    } catch (e) {
+      threw = /empty/i.test(e.message);
+    }
+    assert.strictEqual(threw, true);
+  });
+
+  await itAsync("registers voiceHandler for voice & audio and resolves audio metadata", async () => {
+    const registerVoiceHandler = require("../src/bot/handlers/voiceHandler");
+    let registeredEvents = null;
+    let registeredFn = null;
+    const mockBot = {
+      on: (events, fn) => {
+        registeredEvents = events;
+        registeredFn = fn;
+      },
+    };
+    registerVoiceHandler(mockBot);
+    assert.deepStrictEqual(registeredEvents, ["voice", "audio"]);
+    assert.strictEqual(typeof registeredFn, "function");
+
+    const oggMeta = registerVoiceHandler.resolveAudioMeta({ mime_type: "audio/ogg" });
+    assert.strictEqual(oggMeta.filename, "voice.ogg");
+    const mp3Meta = registerVoiceHandler.resolveAudioMeta({ mime_type: "audio/mpeg" });
+    assert.strictEqual(mp3Meta.filename, "voice.mp3");
+  });
+
+  await itAsync("builds 1-tap reminder alert keyboard with valid callback data", async () => {
+    const { buildReminderAlertKeyboard } = require("../src/services/reminderService");
+    const sampleId = "507f1f77bcf86cd799439011";
+    const kb = buildReminderAlertKeyboard(sampleId);
+    assert.ok(Array.isArray(kb.inline_keyboard));
+    assert.strictEqual(kb.inline_keyboard[0].length, 3);
+    assert.strictEqual(kb.inline_keyboard[0][0].callback_data, `rem_done_${sampleId}`);
+    assert.strictEqual(kb.inline_keyboard[0][1].callback_data, `rem_snooze15_${sampleId}`);
+    assert.strictEqual(kb.inline_keyboard[0][2].callback_data, `rem_tomorrow_${sampleId}`);
+    for (const btn of kb.inline_keyboard[0]) {
+      assert.ok(Buffer.byteLength(btn.callback_data, "utf8") <= 64);
+    }
+  });
+
+  await itAsync("computes tomorrow 9:00 AM accurately in Asia/Kolkata", async () => {
+    const { getTomorrowNineAm } = require("../src/bot/commands/reminders");
+    // 2026-11-29 12:00 UTC -> 2026-11-29 17:30 IST -> tomorrow 9:00 AM IST = 2026-11-30 03:30 UTC
+    const res = getTomorrowNineAm("Asia/Kolkata", new Date("2026-11-29T12:00:00.000Z"));
+    assert.strictEqual(res.toISOString(), "2026-11-30T03:30:00.000Z");
+  });
+
   // Summary
   console.log(`\n========================================`);
   console.log(`Results: ${passed} / ${total} tests passed! ✨`);

@@ -39,9 +39,10 @@ require("./commands/bookmark")(bot);
 require("./commands/ask")(bot);
 require("./commands/help")(bot);
 
-// 3. Attach message, photo & video handlers
+// 3. Attach message, photo, video & voice handlers
 require("./handlers/textHandler")(bot);
 require("./handlers/photoHandler")(bot);
 require("./handlers/videoHandler")(bot);
+require("./handlers/voiceHandler")(bot);
 
 module.exports = bot;
