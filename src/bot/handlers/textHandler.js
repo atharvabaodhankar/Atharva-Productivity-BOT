@@ -2,12 +2,6 @@ const { askAI } = require("../../ai/aiService");
 const History = require("../../models/History");
 const GroupConfig = require("../../models/GroupConfig");
 const User = require("../../models/User");
-const {
-  checkEasterEggOrNsfw,
-  triggerAlertAndNotify,
-  getRandomResponse,
-  SFW_REFUSAL_MESSAGE,
-} = require("../../utils/easterEggDetector");
 const { sendTelegramFormatted, sendTelegramHumanPaced } = require("../../utils/telegramFormatter");
 
 function checkBotMentionOrReply(ctx, rawText = "") {
@@ -83,6 +77,8 @@ module.exports = (bot) => {
       const chatType = ctx.chat.type;
       const isGroup = chatType === "group" || chatType === "supergroup";
 
+      const mentionResult = checkBotMentionOrReply(ctx, rawMessage);
+
       // 1. Group Chat Checks
       if (isGroup) {
         const config = await GroupConfig.findOne({ chatId });
@@ -91,19 +87,17 @@ module.exports = (bot) => {
           return;
         }
 
-        const mentionCheck = checkBotMentionOrReply(ctx, rawMessage);
-        if (!mentionCheck.shouldProcess) {
+        if (!mentionResult.shouldProcess) {
           return;
         }
 
-        if (!mentionCheck.cleanText && !mentionCheck.isReplyToBot) {
+        if (!mentionResult.cleanText && !mentionResult.isReplyToBot) {
           return ctx.reply("Haan bhai! Kaho, kaise madad karu? 🚀", {
             reply_to_message_id: ctx.message.message_id,
           });
         }
       }
 
-      const mentionResult = checkBotMentionOrReply(ctx, rawMessage);
       let userMessage = mentionResult.cleanText || rawMessage.trim();
 
       // 1.5 Check if user pasted a SpendWise API Key (starts with spw_live_)
@@ -249,41 +243,6 @@ module.exports = (bot) => {
             { parse_mode: "HTML", reply_to_message_id: isGroup ? ctx.message.message_id : undefined }
           );
         }
-      }
-
-      // 2. Check for Easter Eggs or NSFW triggers
-      const detectedTrigger = checkEasterEggOrNsfw(userMessage);
-      if (detectedTrigger) {
-        const replyText = detectedTrigger.isNsfw
-          ? SFW_REFUSAL_MESSAGE
-          : getRandomResponse();
-
-        await triggerAlertAndNotify({
-          chatId,
-          userName: ctx.from?.first_name || "Friend",
-          username: ctx.from?.username || "",
-          type: detectedTrigger.type,
-          trigger: detectedTrigger.trigger,
-          text: userMessage,
-        });
-
-        const sentMsg = await ctx.reply(replyText, {
-          reply_to_message_id: isGroup ? ctx.message.message_id : undefined,
-        });
-
-        await History.create({
-          chatId,
-          role: "user",
-          content: userMessage,
-          telegramMessageId: ctx.message.message_id,
-        });
-        await History.create({
-          chatId,
-          role: "assistant",
-          content: replyText,
-          telegramMessageId: sentMsg.message_id,
-        });
-        return;
       }
 
       // Fetch last 10 messages for rich multi-turn conversation context

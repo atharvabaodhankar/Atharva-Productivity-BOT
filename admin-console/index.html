@@ -1,219 +1,531 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AtharvaOS // Bot POV Console</title>
-  
-  <!-- Fonts: Inter & JetBrains Mono -->
+  <title>AtharvaOS Bot Studio</title>
+
+  <!-- Fonts: Onest (UI & Telegram Chat), Bricolage Grotesque (Brand Wordmark), Fira Code (Code & IDs) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
-  
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Fira+Code:wght@400;500;600&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
+
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
-  
+
   <!-- Styles -->
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-  <div class="app-layout">
-    
-    <!-- LEFT SIDEBAR: USER DIRECTORY -->
-    <aside class="sidebar">
-      <div class="sidebar-header">
-        <div class="brand-row">
-          <div class="brand-badge">POV</div>
-          <div>
-            <h1 class="brand-title">ATHARVAOS</h1>
-            <span class="brand-subtitle">MISSION CONTROL // LOCAL</span>
+  <!-- AUTHENTICATION LOCK SCREEN -->
+  <div class="auth-overlay" id="authOverlay" role="dialog" aria-modal="true" aria-labelledby="authTitle" style="display:none;">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-emblem">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M21 4L3 11.2L9.6 13.7L17.4 7.8L11.5 14.5L11.2 19.6L14.9 16.1L18.8 19L21 4Z" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div>
+          <h1 id="authTitle" class="auth-title">AtharvaOS Bot Studio</h1>
+          <p class="auth-subtitle">Telegram Admin &amp; Telemetry Console</p>
+        </div>
+      </div>
+
+      <form id="authForm" class="auth-form">
+        <div class="form-field">
+          <label for="authEndpointSelect" class="field-label">Backend Endpoint</label>
+          <select id="authEndpointSelect" class="field-control">
+            <option value="auto">Auto-detect (Cloud Run / Local Proxy)</option>
+            <option value="remote">Google Cloud Run (asia-south1)</option>
+            <option value="local">Local Admin Server (:4000)</option>
+          </select>
+        </div>
+
+        <div class="form-field">
+          <label for="adminSecretInput" class="field-label">Admin Secret Key</label>
+          <div class="password-input-wrap">
+            <input type="password" id="adminSecretInput" class="field-control" placeholder="Enter your x-admin-secret key" autocomplete="current-password" required>
+            <button type="button" id="toggleSecretVisBtn" class="icon-btn-subtle" aria-label="Toggle secret visibility">
+              <i data-lucide="eye"></i>
+            </button>
           </div>
+          <p id="authErrorMsg" class="field-error" style="display:none;"></p>
         </div>
-        <div class="bot-status-pill">
-          <span class="status-pulse"></span>
-          <span>BOT PROXY ACTIVE</span>
+
+        <button type="submit" id="unlockConsoleBtn" class="btn btn-primary btn-full">
+          <i data-lucide="lock-open"></i>
+          <span>Unlock Workspace</span>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MAIN TELEGRAM WORKSPACE SHELL -->
+  <div class="app-shell" id="appShell">
+
+    <!-- FAR-LEFT NAVIGATION RAIL -->
+    <nav class="nav-rail" aria-label="Workspace Navigation">
+      <div class="rail-top">
+        <button type="button" class="rail-brand-btn" id="railBrandBtn" title="AtharvaOS Bot Studio" aria-label="AtharvaOS Home">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M21 4L3 11.2L9.6 13.7L17.4 7.8L11.5 14.5L11.2 19.6L14.9 16.1L18.8 19L21 4Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+          </svg>
+        </button>
+
+        <div class="rail-nav-group">
+          <button type="button" class="rail-item active" id="navChatsBtn" data-view="chats" title="Chats (Alt+1)" aria-label="Chats">
+            <i data-lucide="message-circle"></i>
+            <span class="rail-label">Chats</span>
+            <span class="rail-badge" id="railChatCount" style="display:none;">0</span>
+          </button>
+
+          <button type="button" class="rail-item" id="navTelemetryBtn" data-view="telemetry" title="Telemetry (Alt+2)" aria-label="Telemetry">
+            <i data-lucide="bar-chart-3"></i>
+            <span class="rail-label">Stats</span>
+          </button>
+
+          <button type="button" class="rail-item" id="navBroadcastBtn" data-view="broadcast" title="Broadcast (Alt+3)" aria-label="Broadcast">
+            <i data-lucide="megaphone"></i>
+            <span class="rail-label">Cast</span>
+          </button>
         </div>
       </div>
 
-      <!-- Search Users -->
-      <div class="search-box">
-        <i data-lucide="search" class="search-icon"></i>
-        <input type="text" id="userSearchInput" placeholder="Filter by name, @username, or ID..." autocomplete="off">
-      </div>
+      <div class="rail-bottom">
+        <button type="button" class="rail-item" id="openCmdPaletteBtn" title="Command Palette (Ctrl+K)" aria-label="Command Palette">
+          <i data-lucide="command"></i>
+          <span class="rail-label">Cmd</span>
+        </button>
 
-      <!-- Users List -->
-      <div class="users-section-header">
-        <span>ACTIVE THREADS</span>
-        <button id="refreshUsersBtn" class="icon-btn-ghost" title="Refresh User List">
-          <i data-lucide="refresh-cw"></i>
+        <button type="button" class="rail-item" id="themeToggleBtn" title="Switch Theme" aria-label="Toggle Light/Dark Theme">
+          <i data-lucide="sun" id="themeIcon"></i>
+          <span class="rail-label" id="themeLabel">Light</span>
+        </button>
+
+        <button type="button" class="rail-item" id="envStatusBtn" title="Backend Connection" aria-label="Switch Backend Endpoint">
+          <i data-lucide="cloud"></i>
+          <span class="rail-label" id="envLabel">Cloud</span>
+        </button>
+
+        <button type="button" class="rail-item" id="lockSessionBtn" title="Lock Console" aria-label="Lock Session">
+          <i data-lucide="lock"></i>
+          <span class="rail-label">Lock</span>
         </button>
       </div>
+    </nav>
 
-      <div class="users-list" id="usersListEl">
-        <div class="skeleton-row"></div>
-        <div class="skeleton-row"></div>
-        <div class="skeleton-row"></div>
-      </div>
+    <!-- VIEW 1: CHATS (3-COLUMN TELEGRAM DESKTOP) -->
+    <section class="workspace-view active" id="viewChats" aria-label="Conversations">
 
-      <div class="sidebar-footer">
-        <div class="owner-pill">
-          <i data-lucide="shield-check" class="shield-icon"></i>
-          <span>AUTHENTICATED: ATHARVA (5275149287)</span>
-        </div>
-      </div>
-    </aside>
-
-    <!-- RIGHT MAIN CANVAS: BOT POV CHAT CONSOLE -->
-    <main class="chat-canvas">
-      
-      <!-- Chat Header -->
-      <header class="chat-header" id="chatHeaderEl">
-        <div class="chat-header-user">
-          <div class="chat-avatar" id="activeAvatar">?</div>
-          <div>
-            <div class="chat-name-row">
-              <h2 id="activeUserName" class="active-user-name">Select a Conversation</h2>
-              <span id="activeUserHandle" class="user-handle-pill">--</span>
-            </div>
-            <div class="chat-meta-row">
-              <span id="activeUserMeta" class="mono-meta">ID: --</span>
-              <span class="meta-separator">•</span>
-              <span id="liveClock" class="mono-meta">--:-- --</span>
+      <!-- THREADS SIDEBAR -->
+      <aside class="threads-pane" id="threadsPane">
+        <div class="threads-header">
+          <div class="threads-title-row">
+            <h1 class="pane-title">AtharvaOS</h1>
+            <div class="threads-header-actions">
+              <span class="sync-status-chip" id="syncStatusChip" title="Live sync status">
+                <span class="sync-dot"></span>
+                <span id="syncStatusText">Live</span>
+              </span>
+              <button type="button" id="refreshUsersBtn" class="icon-btn" title="Refresh threads" aria-label="Refresh threads">
+                <i data-lucide="refresh-cw"></i>
+              </button>
             </div>
           </div>
-        </div>
 
-        <div class="header-actions">
-          <button id="alertsToggleBtn" class="mono-btn alerts-btn" title="View Easter Egg & Trigger Alerts">
-            <i data-lucide="bell"></i>
-            <span>ALERTS</span>
-            <span id="alertsBadgeCount" class="alerts-badge" style="display:none;">0</span>
-          </button>
-          <button id="autoPollToggleBtn" class="mono-btn active" title="Toggle Auto-Refresh">
-            <i data-lucide="activity"></i>
-            <span>AUTO-SYNC: ON</span>
-          </button>
-          <button id="manualRefreshBtn" class="mono-btn" title="Refresh Messages">
-            <i data-lucide="refresh-cw"></i>
-          </button>
-        </div>
-      </header>
-
-      <!-- Easter Egg & Security Alerts Modal -->
-      <div class="alerts-modal-overlay" id="alertsModalOverlay" style="display:none;">
-        <div class="alerts-modal-container">
-          <div class="alerts-modal-header">
-            <div class="alerts-header-title">
-              <i data-lucide="shield-alert" class="alert-header-icon"></i>
-              <h3>EASTER EGG & TRIGGER ALERTS</h3>
-            </div>
-            <div class="alerts-header-actions">
-              <button id="markAlertsReadBtn" class="inline-btn cancel">Mark All Read</button>
-              <button id="closeAlertsModalBtn" class="clear-media-btn"><i data-lucide="x"></i></button>
-            </div>
-          </div>
-          <div class="alerts-list-body" id="alertsListBody">
-            <div class="skeleton-row"></div>
-            <div class="skeleton-row"></div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Drag & Drop Visual Overlay -->
-      <div class="drag-drop-overlay" id="dragDropOverlay" style="display:none;">
-        <div class="drag-drop-box">
-          <i data-lucide="upload-cloud" class="drag-icon"></i>
-          <h3>DROP PHOTO OR VIDEO TO STAGE</h3>
-          <p>Release to attach media to your transmission</p>
-        </div>
-      </div>
-
-      <!-- Messages Stream -->
-      <div class="messages-stream" id="messagesStreamEl">
-        <div class="empty-state-canvas">
-          <i data-lucide="terminal" class="empty-icon"></i>
-          <h3>NO THREAD SELECTED</h3>
-          <p>Pick a user from the directory on the left to see live messages and chat as the bot.</p>
-        </div>
-      </div>
-
-      <!-- Media Preview Bar (Shown when a file is staged) -->
-      <div class="media-staging-bar" id="mediaStagingBar" style="display:none;">
-        <div class="media-preview-container">
-          <div class="preview-media-wrapper" id="previewMediaWrapper">
-            <img id="mediaPreviewImg" src="" alt="Staged Preview" style="display:none;">
-            <video id="mediaPreviewVid" src="" style="display:none; width:52px; height:52px; object-fit:cover; border-radius:var(--radius-sm);" autoplay muted loop></video>
-            <div class="spoiler-badge-overlay" id="spoilerBadgeOverlay" style="display:none;">
-              <i data-lucide="eye-off"></i>
-            </div>
-          </div>
-          <div class="media-info">
-            <span id="mediaFileName" class="mono-meta">media.mp4</span>
-            <span class="media-ready-tag" id="mediaReadyTag">VIDEO READY TO TRANSMIT</span>
-          </div>
-          <div class="media-actions-row">
-            <button id="toggleSpoilerBtn" class="spoiler-toggle-btn" title="Telegram: Hide with spoiler">
-              <i data-lucide="eye-off"></i>
-              <span id="spoilerBtnText">Hide with spoiler</span>
-            </button>
-            <button id="clearMediaBtn" class="clear-media-btn" title="Remove attachment">
+          <div class="search-field-wrap">
+            <i data-lucide="search" class="search-leading-icon"></i>
+            <input type="text" id="userSearchInput" class="search-input" placeholder="Search users, @handles, IDs..." autocomplete="off" aria-label="Search conversations">
+            <button type="button" id="clearSearchBtn" class="search-clear-btn" aria-label="Clear search" style="display:none;">
               <i data-lucide="x"></i>
             </button>
           </div>
-        </div>
-      </div>
 
-      <!-- Live Upload Progress Bar -->
-      <div class="upload-progress-wrapper" id="uploadProgressWrapper" style="display:none;">
-        <div class="progress-info-row">
-          <div class="progress-label-wrap">
-            <span class="upload-spinner"></span>
-            <span id="uploadStatusText" class="mono-meta">TRANSMITTING VIDEO TO TELEGRAM...</span>
+          <div class="filter-pills-row" role="tablist" aria-label="Filter threads">
+            <button type="button" class="filter-pill active" data-filter="all">All <span id="countAll">0</span></button>
+            <button type="button" class="filter-pill" data-filter="dm">DMs <span id="countDms">0</span></button>
+            <button type="button" class="filter-pill" data-filter="group">Groups <span id="countGroups">0</span></button>
+            <button type="button" class="filter-pill" data-filter="spendwise">SpendWise <span id="countSw">0</span></button>
           </div>
-          <span id="uploadPercentText" class="mono-meta">0%</span>
         </div>
-        <div class="progress-track">
-          <div id="progressBarFill" class="progress-fill" style="width: 0%;"></div>
+
+        <div class="threads-list" id="usersListEl" role="listbox" aria-label="Conversation threads">
+          <div class="skeleton-thread"></div>
+          <div class="skeleton-thread"></div>
+          <div class="skeleton-thread"></div>
+          <div class="skeleton-thread"></div>
+          <div class="skeleton-thread"></div>
+        </div>
+
+        <div class="threads-footer">
+          <div class="owner-status">
+            <i data-lucide="shield-check"></i>
+            <span id="envFooterLabel">Cloud Run • asia-south1</span>
+          </div>
+          <span class="clock-readout" id="liveClock">--:--</span>
+        </div>
+      </aside>
+
+      <!-- CENTER CHAT CANVAS -->
+      <main class="chat-stage" id="chatStage">
+
+        <!-- Chat Header -->
+        <header class="chat-header" id="chatHeaderEl">
+          <div class="chat-header-left">
+            <button type="button" id="mobileBackBtn" class="icon-btn mobile-only-btn" aria-label="Back to chats">
+              <i data-lucide="arrow-left"></i>
+            </button>
+            <div class="chat-avatar" id="activeAvatar">A</div>
+            <div class="chat-identity">
+              <div class="chat-title-line">
+                <h2 id="activeUserName" class="chat-user-name">Select a conversation</h2>
+                <span id="activeUserHandle" class="handle-tag" style="display:none;"></span>
+                <span id="activeSpendwiseBadge" class="sw-badge" style="display:none;" title="SpendWise Connected">
+                  <i data-lucide="wallet"></i>
+                </span>
+              </div>
+              <button type="button" id="activeUserMetaBtn" class="chat-meta-btn" title="Copy Telegram ID">
+                <span id="activeUserMeta">Choose a thread from the left directory</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="chat-header-actions">
+            <button type="button" id="toggleChatSearchBtn" class="icon-btn" title="Search in conversation" aria-label="Search in conversation">
+              <i data-lucide="search"></i>
+            </button>
+            <button type="button" id="autoPollToggleBtn" class="chip-btn active" title="Toggle Auto-Sync" aria-pressed="true">
+              <i data-lucide="radio"></i>
+              <span>Auto-Sync</span>
+            </button>
+            <button type="button" id="manualRefreshBtn" class="icon-btn" title="Reload messages" aria-label="Reload messages">
+              <i data-lucide="rotate-cw"></i>
+            </button>
+            <button type="button" id="toggleInspectorBtn" class="icon-btn active" title="Chat Info &amp; Workspace" aria-label="Toggle Chat Info" aria-pressed="true">
+              <i data-lucide="panel-right"></i>
+            </button>
+          </div>
+        </header>
+
+        <!-- In-Chat Message Search Bar -->
+        <div class="inchat-search-bar" id="chatSearchBar" style="display:none;">
+          <i data-lucide="search" class="search-leading-icon"></i>
+          <input type="text" id="chatSearchInput" placeholder="Search messages in this chat..." autocomplete="off" aria-label="Search messages in chat">
+          <span id="chatSearchMatches" class="search-match-count">0 matches</span>
+          <button type="button" id="chatSearchPrevBtn" class="icon-btn-sm" aria-label="Previous match"><i data-lucide="chevron-up"></i></button>
+          <button type="button" id="chatSearchNextBtn" class="icon-btn-sm" aria-label="Next match"><i data-lucide="chevron-down"></i></button>
+          <button type="button" id="closeChatSearchBtn" class="icon-btn-sm" aria-label="Close chat search"><i data-lucide="x"></i></button>
+        </div>
+
+        <!-- Messages Viewport -->
+        <div class="messages-viewport" id="messagesViewport">
+          <!-- Drag & Drop Overlay -->
+          <div class="drag-drop-overlay" id="dragDropOverlay" style="display:none;">
+            <div class="drag-drop-box">
+              <i data-lucide="upload-cloud" class="drag-icon"></i>
+              <h3>Drop file to attach</h3>
+              <p>Photos, videos, or documents up to 22 MB</p>
+            </div>
+          </div>
+
+          <div class="load-older-wrap" id="loadOlderWrap" style="display:none;">
+            <button type="button" id="loadOlderBtn" class="btn btn-secondary btn-sm">
+              <i data-lucide="history"></i>
+              <span>Load earlier messages</span>
+            </button>
+          </div>
+
+          <div class="messages-stream" id="messagesStreamEl">
+            <div class="empty-canvas">
+              <div class="empty-canvas-mark">
+                <i data-lucide="send"></i>
+              </div>
+              <h3>No conversation open</h3>
+              <p>Select a user or group on the left to inspect live history, manage preferences, or reply directly as AtharvaOS.</p>
+              <div class="empty-hints">
+                <span><kbd>Ctrl</kbd> + <kbd>K</kbd> Quick Switch</span>
+                <span><kbd>Ctrl</kbd> + <kbd>V</kbd> Paste Image</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Floating Scroll-to-Bottom Button -->
+          <button type="button" id="scrollBottomBtn" class="scroll-bottom-fab" aria-label="Scroll to latest message" style="display:none;">
+            <i data-lucide="chevron-down"></i>
+            <span id="newMsgsBadge" class="fab-unread-badge" style="display:none;">0</span>
+          </button>
+        </div>
+
+        <!-- Composer Dock Area -->
+        <div class="composer-dock">
+
+          <!-- Reply Quote Banner -->
+          <div class="reply-preview-bar" id="replyPreviewBar" style="display:none;">
+            <div class="reply-preview-body">
+              <i data-lucide="corner-up-left" class="reply-icon"></i>
+              <div class="reply-text-col">
+                <span class="reply-author" id="replyAuthorLabel">Replying to message</span>
+                <span class="reply-snippet" id="replySnippetLabel">...</span>
+              </div>
+            </div>
+            <button type="button" id="cancelReplyBtn" class="icon-btn-sm" aria-label="Cancel reply">
+              <i data-lucide="x"></i>
+            </button>
+          </div>
+
+          <!-- Voice Note Mode Banner -->
+          <div class="voice-mode-banner" id="voiceModeBanner" style="display:none;">
+            <div class="voice-banner-left">
+              <i data-lucide="mic"></i>
+              <span>Voice Note Mode active — text will be synthesized with Google Cloud Indian Voice</span>
+            </div>
+            <button type="button" id="disableVoiceModeBtn" class="text-action-btn">Switch to text</button>
+          </div>
+
+          <!-- Staged Media Bar -->
+          <div class="media-staging-bar" id="mediaStagingBar" style="display:none;">
+            <div class="media-preview-container">
+              <div class="preview-media-wrapper" id="previewMediaWrapper">
+                <img id="mediaPreviewImg" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Staged media preview" style="display:none;">
+                <video id="mediaPreviewVid" autoplay muted loop style="display:none;"></video>
+                <div class="doc-preview-thumb" id="mediaPreviewDoc" style="display:none;">
+                  <i data-lucide="file-text"></i>
+                </div>
+                <div class="spoiler-badge-overlay" id="spoilerBadgeOverlay" style="display:none;">
+                  <i data-lucide="eye-off"></i>
+                </div>
+              </div>
+              <div class="media-info">
+                <span id="mediaFileName" class="media-filename">attachment</span>
+                <span id="mediaReadyTag" class="media-ready-tag">Ready to send</span>
+              </div>
+              <div class="media-actions-row">
+                <button type="button" id="toggleSpoilerBtn" class="chip-btn" aria-pressed="false" title="Hide media behind Telegram spoiler blur">
+                  <i data-lucide="eye-off"></i>
+                  <span id="spoilerBtnText">Spoiler</span>
+                </button>
+                <button type="button" id="clearMediaBtn" class="icon-btn-sm" aria-label="Remove attachment">
+                  <i data-lucide="x"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Upload Progress Bar -->
+          <div class="upload-progress-wrapper" id="uploadProgressWrapper" style="display:none;">
+            <div class="progress-info-row">
+              <span id="uploadStatusText" class="progress-label">Sending to Telegram...</span>
+              <span id="uploadPercentText" class="progress-percent">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="progressBarFill" class="progress-fill" style="width: 0%;"></div>
+            </div>
+          </div>
+
+          <!-- Popovers for Quick Formatting/Templates & Emoji -->
+          <div class="composer-popover" id="templatesPopover" style="display:none;">
+            <div class="popover-section">
+              <span class="popover-title">Markdown Formatting</span>
+              <div class="format-btn-row">
+                <button type="button" class="format-chip" data-wrap="**">Bold</button>
+                <button type="button" class="format-chip" data-wrap="_">Italic</button>
+                <button type="button" class="format-chip" data-wrap="`">Code</button>
+                <button type="button" class="format-chip" data-wrap="```&#10;">Block</button>
+              </div>
+            </div>
+            <div class="popover-section">
+              <span class="popover-title">Quick Replies</span>
+              <div class="template-list">
+                <button type="button" class="template-item" data-template="Hey! How is your progress going today? Let me know if you want to check /tasks or set a reminder.">Daily Check-in</button>
+                <button type="button" class="template-item" data-template="Your tasks and reminders are synced! Use /today anytime for your focused plan.">Workspace Synced</button>
+                <button type="button" class="template-item" data-template="Tip: Link SpendWise via /spendwise to log expenses in plain English or Hinglish.">SpendWise Tip</button>
+                <button type="button" class="template-item" data-template="Try /speak followed by any question to get an Indian English voice briefing!">Voice Briefing Tip</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="composer-popover emoji-popover" id="emojiPopover" style="display:none;">
+            <div class="emoji-grid" id="emojiGrid"></div>
+          </div>
+
+          <!-- Main Input Bar -->
+          <footer class="input-deck">
+            <input type="file" id="mediaFileInput" accept="image/*,video/*,.pdf,.doc,.docx,.txt,.zip" style="display:none;">
+            <button type="button" id="attachMediaBtn" class="composer-icon-btn" title="Attach photo, video, or document" aria-label="Attach media">
+              <i data-lucide="paperclip"></i>
+            </button>
+            <button type="button" id="templatesBtn" class="composer-icon-btn" title="Formatting &amp; quick templates" aria-label="Formatting and templates">
+              <i data-lucide="sparkles"></i>
+            </button>
+            <textarea id="chatMessageInput" placeholder="Write a message as AtharvaOS..." rows="1" aria-label="Message input"></textarea>
+            <button type="button" id="emojiBtn" class="composer-icon-btn" title="Insert emoji" aria-label="Insert emoji">
+              <i data-lucide="smile"></i>
+            </button>
+            <button type="button" id="voiceModeBtn" class="composer-icon-btn" title="Toggle AI Voice Note mode" aria-label="Toggle voice note mode" aria-pressed="false">
+              <i data-lucide="mic"></i>
+            </button>
+            <button type="button" id="sendBtn" class="send-action-btn" title="Send (Enter)" aria-label="Send message">
+              <i data-lucide="send"></i>
+            </button>
+          </footer>
+        </div>
+      </main>
+
+      <!-- RIGHT INSPECTOR DRAWER ("CHAT INFO") -->
+      <aside class="inspector-pane" id="inspectorPane" aria-label="User Details and Workspace">
+        <div class="inspector-header">
+          <h2 class="inspector-title">Chat Info</h2>
+          <button type="button" id="closeInspectorBtn" class="icon-btn" aria-label="Close Chat Info">
+            <i data-lucide="x"></i>
+          </button>
+        </div>
+
+        <div class="inspector-scroll" id="inspectorBody">
+          <div class="inspector-empty">
+            <i data-lucide="user-round"></i>
+            <p>Select a conversation to inspect profile details, SpendWise status, briefing controls, and saved items.</p>
+          </div>
+        </div>
+      </aside>
+
+    </section>
+
+    <!-- VIEW 2: TELEMETRY & AI KPI WORKSPACE -->
+    <section class="workspace-view" id="viewTelemetry" style="display:none;" aria-label="System Telemetry">
+      <div class="workspace-page">
+        <header class="page-header">
+          <div>
+            <h1 class="page-title">System &amp; AI Telemetry</h1>
+            <p class="page-subtitle">Real-time usage, Vertex AI token consumption, and Cloud Run health</p>
+          </div>
+          <div class="page-actions">
+            <button type="button" id="refreshTelemetryBtn" class="btn btn-secondary">
+              <i data-lucide="refresh-cw"></i>
+              <span>Refresh</span>
+            </button>
+            <button type="button" id="pingAiBtn" class="btn btn-primary">
+              <i data-lucide="activity"></i>
+              <span>Ping AI Engine</span>
+            </button>
+          </div>
+        </header>
+
+        <div id="pingResultBanner" class="ping-banner" style="display:none;"></div>
+
+        <div id="telemetryContent" class="telemetry-grid">
+          <div class="skeleton-block"></div>
+          <div class="skeleton-block"></div>
         </div>
       </div>
+    </section>
 
-      <!-- Toast Banner -->
-      <div id="toastNotification" class="toast-notification" style="display:none;">
-        <span id="toastMsg">Notification</span>
+    <!-- VIEW 3: BROADCAST STUDIO -->
+    <section class="workspace-view" id="viewBroadcast" style="display:none;" aria-label="Broadcast Studio">
+      <div class="workspace-page">
+        <header class="page-header">
+          <div>
+            <h1 class="page-title">Broadcast Studio</h1>
+            <p class="page-subtitle">Send formatted announcements to AtharvaOS users with live Telegram preview</p>
+          </div>
+        </header>
+
+        <div class="broadcast-layout">
+          <div class="surface-panel">
+            <div class="form-field">
+              <label for="broadcastSegmentSelect" class="field-label">Target Audience</label>
+              <select id="broadcastSegmentSelect" class="field-control">
+                <option value="all_dms">All Private DM Users</option>
+                <option value="active_7d">Active Users (Last 7 Days)</option>
+                <option value="spendwise_users">SpendWise Connected Users</option>
+                <option value="custom">Custom Selection</option>
+              </select>
+            </div>
+
+            <div id="customRecipientsWrap" class="custom-recipients-wrap" style="display:none;">
+              <div class="custom-recipients-head">
+                <span class="field-label">Pick Recipients</span>
+                <button type="button" id="clearCustomRecipientsBtn" class="text-action-btn">Clear</button>
+              </div>
+              <div id="customRecipientsList" class="custom-recipients-list"></div>
+            </div>
+
+            <div class="form-field">
+              <div class="label-with-tools">
+                <label for="broadcastInput" class="field-label">Announcement Message (Markdown / HTML)</label>
+                <div class="mini-format-row">
+                  <button type="button" class="mini-fmt-btn" data-bc-wrap="**">Bold</button>
+                  <button type="button" class="mini-fmt-btn" data-bc-wrap="_">Italic</button>
+                  <button type="button" class="mini-fmt-btn" data-bc-wrap="`">Code</button>
+                </div>
+              </div>
+              <textarea id="broadcastInput" class="field-control broadcast-textarea" rows="7" placeholder="Write your announcement... Supports **bold**, _italic_, `code`, and [links](https://example.com)."></textarea>
+            </div>
+
+            <div class="broadcast-actions">
+              <button type="button" id="broadcastPreviewBtn" class="btn btn-secondary">
+                <i data-lucide="users"></i>
+                <span>Dry-Run Recipients</span>
+              </button>
+              <button type="button" id="broadcastSendBtn" class="btn btn-primary">
+                <i data-lucide="send"></i>
+                <span>Send Broadcast</span>
+              </button>
+            </div>
+
+            <div id="broadcastConfirmBar" class="inline-confirm-bar" style="display:none;">
+              <span id="broadcastConfirmText">Send this message to selected users?</span>
+              <div class="confirm-bar-btns">
+                <button type="button" id="broadcastCancelConfirmBtn" class="btn btn-secondary btn-sm">Cancel</button>
+                <button type="button" id="broadcastConfirmSendBtn" class="btn btn-primary btn-sm">Confirm Send</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="broadcast-side">
+            <div class="surface-panel">
+              <h2 class="panel-heading">Live Telegram Preview</h2>
+              <div class="telegram-preview-stage">
+                <div class="msg-row bot-msg group-end">
+                  <div class="msg-card" id="broadcastPreviewBubble">
+                    <div class="msg-text muted-placeholder">Start typing on the left to preview your Telegram broadcast...</div>
+                    <div class="msg-meta-inline">
+                      <span class="msg-time-label">Now</span>
+                      <i data-lucide="check-check" class="msg-ticks"></i>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="surface-panel" id="broadcastResultsPanel" style="display:none;">
+              <h2 class="panel-heading">Delivery Report</h2>
+              <div id="broadcastResultsBody"></div>
+            </div>
+          </div>
+        </div>
       </div>
-
-      <!-- Chat Input Deck -->
-      <footer class="input-deck">
-        <div class="input-container">
-          
-          <!-- Hidden File Input (Photos & Videos) -->
-          <input type="file" id="mediaFileInput" accept="image/*,video/*" style="display:none;">
-
-          <!-- Attach Media Button -->
-          <button id="attachMediaBtn" class="deck-btn" title="Attach Photo or Video">
-            <i data-lucide="paperclip"></i>
-          </button>
-
-          <!-- Textarea Input -->
-          <textarea id="chatMessageInput" placeholder="Type a message as AtharvaOS... (Enter to send, Shift+Enter for new line)" rows="1"></textarea>
-
-          <!-- Send Button -->
-          <button id="sendBtn" class="send-action-btn" title="Send Message (Enter)">
-            <i data-lucide="arrow-up"></i>
-          </button>
-        </div>
-        <div class="input-subtext">
-          <span>PROMPT MODE: MANUAL BOT PROXY</span>
-          <span class="mono-subtext">ENTER TO TRANSMIT // SHIFT+ENTER MULTILINE</span>
-        </div>
-      </footer>
-
-    </main>
+    </section>
 
   </div>
 
-  <!-- Scripts -->
+  <!-- COMMAND PALETTE (CTRL+K) -->
+  <div class="cmd-overlay" id="cmdPaletteOverlay" role="dialog" aria-modal="true" aria-label="Command Palette" style="display:none;">
+    <div class="cmd-dialog">
+      <div class="cmd-search-row">
+        <i data-lucide="search"></i>
+        <input type="text" id="cmdPaletteInput" placeholder="Jump to a user, view, or command..." autocomplete="off" aria-label="Command Palette Search">
+        <kbd class="cmd-esc">ESC</kbd>
+      </div>
+      <div class="cmd-results" id="cmdPaletteResults" role="listbox"></div>
+    </div>
+  </div>
+
+  <!-- TOAST STACK -->
+  <div id="toastStack" class="toast-stack" aria-live="polite"></div>
+
+  <!-- Script -->
   <script src="app.js"></script>
 </body>
 </html>

@@ -33,7 +33,6 @@ require("./commands/roast")(bot);
 require("./commands/admin")(bot);
 require("./commands/owner")(bot);
 require("./commands/groupToggle")(bot);
-require("./commands/easterEggs")(bot);
 require("./commands/speak")(bot);
 require("./commands/spendwise")(bot);
 require("./commands/bookmark")(bot);

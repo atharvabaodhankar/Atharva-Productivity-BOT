@@ -1,5 +1,6 @@
 const { Markup } = require("telegraf");
 const { CHAT_ID } = require("../../config/env");
+const { isVertexConfigured } = require("../../ai/vertexService");
 
 module.exports = (bot) => {
   bot.start((ctx) => {
@@ -12,9 +13,13 @@ module.exports = (bot) => {
 
     // 1. VIP CREATOR MODE FOR ATHARVA (@op_athu / 5275149287) ONLY
     if (senderId === "5275149287" || senderId === adminId || username === "op_athu") {
+      const useGcp = isVertexConfigured();
+      const infraLine = useGcp
+        ? "*Google Cloud Run (asia-south1)* & *Vertex AI Muse Ember*"
+        : "*Amazon Bedrock* & *AWS ap-south-1*";
       const creatorGreeting = `👑 *WELCOME BACK, ATHARVA! (CREATOR MODE ACTIVE ⚡)*\n` +
         `━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-        `Master builder, all systems are operational on *Amazon Bedrock* & *AWS ap-south-1*.\n\n` +
+        `Master builder, all systems are operational on ${infraLine}.\n\n` +
         `What would you like to inspect or accomplish today?`;
 
       const creatorKeyboard = Markup.inlineKeyboard([
@@ -24,10 +29,10 @@ module.exports = (bot) => {
         ],
         [
           Markup.button.callback("⏰ Active Reminders", "cb_creator_reminders"),
-          Markup.button.callback("🎙️ Test Polly Voice Note", "cb_creator_voice"),
+          Markup.button.callback(useGcp ? "🎙️ Test Cloud TTS Voice" : "🎙️ Test Polly Voice Note", "cb_creator_voice"),
         ],
         [
-          Markup.button.callback("🧠 Bedrock Health Check", "cb_creator_bedrock"),
+          Markup.button.callback(useGcp ? "🧠 Vertex AI Health Check" : "🧠 Bedrock Health Check", "cb_creator_bedrock"),
         ],
       ]);
 

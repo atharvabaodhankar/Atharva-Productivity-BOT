@@ -3,14 +3,36 @@ const { connectToDatabase } = require("../config/db");
 const { CHAT_ID } = require("../config/env");
 const User = require("../models/User");
 const Memory = require("../models/Memory");
-const History = require("../models/History");
-const Alert = require("../models/Alert");
-const { markdownToTelegramHtml } = require("../utils/telegramFormatter");
+const {
+  isOwnerIdValid,
+  getAdminStats,
+  getAdminConversations,
+  getAdminUserDetail,
+  updateAdminUserPreferences,
+  sendAdminMessage,
+  sendAdminVoiceNote,
+  editAdminMessage,
+  deleteAdminMessage,
+  broadcastAdminMessage,
+  getAdminHealth,
+} = require("../services/adminService");
 const {
   checkUpcomingReminders,
   sendDailySummary,
   sendNightlyReflection,
 } = require("../services/reminderService");
+
+function parseJsonBody(body) {
+  if (!body) return {};
+  if (typeof body !== "string") return body;
+  try {
+    return JSON.parse(body || "{}");
+  } catch (err) {
+    const parseErr = new Error("Invalid JSON request body");
+    parseErr.statusCode = 400;
+    throw parseErr;
+  }
+}
 
 // Standard CORS headers for Telegram Mini App
 const CORS_HEADERS = {
@@ -40,29 +62,41 @@ exports.handler = async (event, context) => {
   }
 
   try {
-    await connectToDatabase();
-
     const rawPath = (event.path || event.rawPath || "/").replace(/\/$/, "");
     const queryParams = event.queryStringParameters || {};
+    const headers = event.headers || {};
+
+    // Pre-DB Admin Auth Gate: Reject unauthenticated admin requests before touching MongoDB
+    if (
+      rawPath.startsWith("/api") &&
+      (rawPath.includes("/admin") ||
+        rawPath.includes("/local-") ||
+        rawPath === "/api/stats" ||
+        rawPath === "/api/conversations")
+    ) {
+      const reqSecret =
+        headers["x-admin-secret"] ||
+        headers["X-Admin-Secret"] ||
+        queryParams.admin_secret ||
+        "";
+      const { ADMIN_SECRET } = require("../config/env");
+      const expectedSecret = process.env.ADMIN_SECRET || ADMIN_SECRET;
+
+      if (!expectedSecret || reqSecret !== expectedSecret) {
+        return {
+          statusCode: 401,
+          headers: CORS_HEADERS,
+          body: JSON.stringify({ error: "Unauthorized. Invalid or missing x-admin-secret header." }),
+        };
+      }
+    }
+
+    await connectToDatabase();
 
     // -------------------------------------------------------------
     // 1. REST API ENDPOINTS FOR TELEGRAM MINI APP
     // -------------------------------------------------------------
     if (rawPath.startsWith("/api")) {
-      const headers = event.headers || {};
-      const reqSecret = headers["x-admin-secret"] || headers["X-Admin-Secret"] || queryParams.admin_secret || "";
-      const { ADMIN_SECRET } = require("../config/env");
-      const expectedSecret = process.env.ADMIN_SECRET || ADMIN_SECRET;
-
-      if (rawPath.includes("/admin") || rawPath.includes("/local-") || rawPath === "/api/stats" || rawPath === "/api/conversations") {
-        if (!expectedSecret || reqSecret !== expectedSecret) {
-          return {
-            statusCode: 401,
-            headers: CORS_HEADERS,
-            body: JSON.stringify({ error: "Unauthorized. Invalid or missing x-admin-secret header." }),
-          };
-        }
-      }
 
       // GET /api/tasks?chatId=12345
       if (rawPath === "/api/tasks" && httpMethod === "GET") {
@@ -274,10 +308,8 @@ exports.handler = async (event, context) => {
 
       // GET /api/stats (Admin only)
       if (rawPath === "/api/stats" && httpMethod === "GET") {
-        const reqChatId = String(queryParams.chatId || "").trim();
-        const configuredAdminId = String(process.env.CHAT_ID || CHAT_ID || "5275149287").trim();
-
-        if (reqChatId !== "5275149287" && reqChatId !== configuredAdminId) {
+        const reqChatId = String(queryParams.chatId || queryParams.ownerId || "").trim();
+        if (!isOwnerIdValid(reqChatId, CHAT_ID)) {
           return {
             statusCode: 403,
             headers: CORS_HEADERS,
@@ -285,73 +317,24 @@ exports.handler = async (event, context) => {
           };
         }
 
-        const totalUsers = await User.countDocuments();
-        const users = await User.find().limit(100);
-        const totalTasks = await Memory.countDocuments();
-        const pendingTasks = await Memory.countDocuments({ completed: false });
-        const completedTasks = await Memory.countDocuments({ completed: true });
-        const totalMessages = await History.countDocuments();
-
-        // Also discover any chatIds from History in case any are missing from User collection
-        const distinctChatIds = await History.distinct("chatId");
-        const knownTelegramIds = new Set(users.map((u) => Number(u.telegramId)));
-
-        const allUserObjects = [...users];
-        for (const cid of distinctChatIds) {
-          if (cid && !knownTelegramIds.has(Number(cid))) {
-            allUserObjects.push({
-              telegramId: cid,
-              firstName: `User #${cid}`,
-              username: "",
-              createdAt: new Date(),
-            });
-          }
-        }
-
-        // Enrich users list with message counts & latest message
-        const enrichedUsers = await Promise.all(
-          allUserObjects.map(async (u) => {
-            const msgCount = await History.countDocuments({ chatId: u.telegramId });
-            const lastMsg = await History.findOne({ chatId: u.telegramId }).sort({ createdAt: -1 });
-            const displayName = u.firstName || u.username || `User #${u.telegramId}`;
-            return {
-              _id: u._id || `temp_${u.telegramId}`,
-              telegramId: u.telegramId,
-              firstName: displayName,
-              username: u.username || "",
-              createdAt: u.createdAt || new Date(),
-              messageCount: msgCount,
-              lastMessageSnippet: lastMsg
-                ? lastMsg.content.slice(0, 50) + (lastMsg.content.length > 50 ? "..." : "")
-                : "No messages yet",
-              lastActive: lastMsg ? lastMsg.createdAt : u.createdAt || new Date(0),
-            };
-          })
-        );
-
-        // Sort by most recent activity first (Desc)
-        enrichedUsers.sort((a, b) => new Date(b.lastActive).getTime() - new Date(a.lastActive).getTime());
+        const statsPayload = await getAdminStats({
+          limit: queryParams.limit,
+        });
 
         return {
           statusCode: 200,
           headers: CORS_HEADERS,
-          body: JSON.stringify({
-            totalUsers: Math.max(totalUsers, enrichedUsers.length),
-            totalTasks,
-            pendingTasks,
-            completedTasks,
-            totalMessages,
-            users: enrichedUsers,
-          }),
+          body: JSON.stringify(statsPayload),
         };
       }
 
-      // GET /api/admin/conversations (Owner Only)
-      if (rawPath === "/api/admin/conversations" && httpMethod === "GET") {
-        const reqChatId = String(queryParams.chatId || "").trim();
-        const configuredAdminId = String(process.env.CHAT_ID || CHAT_ID || "5275149287").trim();
-
-        if (reqChatId !== "5275149287" && reqChatId !== configuredAdminId) {
+      // GET /api/admin/conversations or /api/conversations (Owner Only)
+      if (
+        (rawPath === "/api/admin/conversations" || rawPath === "/api/conversations") &&
+        httpMethod === "GET"
+      ) {
+        const reqChatId = String(queryParams.chatId || queryParams.ownerId || "").trim();
+        if (!isOwnerIdValid(reqChatId, CHAT_ID)) {
           return {
             statusCode: 403,
             headers: CORS_HEADERS,
@@ -359,52 +342,75 @@ exports.handler = async (event, context) => {
           };
         }
 
-        const targetChatId = queryParams.targetChatId;
-        if (!targetChatId) {
-          return {
-            statusCode: 400,
-            headers: CORS_HEADERS,
-            body: JSON.stringify({ error: "targetChatId parameter is required" }),
-          };
-        }
-
-        const targetUser = await User.findOne({ telegramId: targetChatId });
-        const messages = await History.find({ chatId: targetChatId })
-          .sort({ createdAt: 1, _id: 1 })
-          .limit(200);
-
-        const safeUser = targetUser
-          ? {
-              _id: targetUser._id,
-              telegramId: targetUser.telegramId,
-              firstName: targetUser.firstName || targetUser.username || `User #${targetUser.telegramId}`,
-              username: targetUser.username || "",
-              photoUrl: targetUser.photoUrl || null,
-            }
-          : {
-              telegramId: targetChatId,
-              firstName: `User #${targetChatId}`,
-              username: "",
-            };
+        const result = await getAdminConversations({
+          targetChatId: queryParams.targetChatId,
+          limit: queryParams.limit,
+          before: queryParams.before,
+        });
 
         return {
           statusCode: 200,
           headers: CORS_HEADERS,
-          body: JSON.stringify({
-            targetUser: safeUser,
-            messages,
-          }),
+          body: JSON.stringify(result),
+        };
+      }
+
+      // GET /api/admin/user-detail (Owner Only)
+      if (rawPath === "/api/admin/user-detail" && httpMethod === "GET") {
+        const reqChatId = String(queryParams.chatId || queryParams.ownerId || "").trim();
+        if (!isOwnerIdValid(reqChatId, CHAT_ID)) {
+          return {
+            statusCode: 403,
+            headers: CORS_HEADERS,
+            body: JSON.stringify({ error: "Unauthorized" }),
+          };
+        }
+
+        const result = await getAdminUserDetail({
+          targetChatId: queryParams.targetChatId,
+          bot,
+        });
+
+        return {
+          statusCode: 200,
+          headers: CORS_HEADERS,
+          body: JSON.stringify(result),
+        };
+      }
+
+      // PATCH or POST /api/admin/user-preferences (Owner Only)
+      if (
+        rawPath === "/api/admin/user-preferences" &&
+        (httpMethod === "PATCH" || httpMethod === "POST")
+      ) {
+        const payload = parseJsonBody(event.body);
+        const reqChatId = String(payload.ownerId || payload.chatId || "").trim();
+        if (!isOwnerIdValid(reqChatId, CHAT_ID)) {
+          return {
+            statusCode: 403,
+            headers: CORS_HEADERS,
+            body: JSON.stringify({ error: "Unauthorized" }),
+          };
+        }
+
+        const result = await updateAdminUserPreferences({
+          targetChatId: payload.targetChatId,
+          preferences: payload.preferences,
+          groupEnabled: payload.groupEnabled,
+        });
+
+        return {
+          statusCode: 200,
+          headers: CORS_HEADERS,
+          body: JSON.stringify(result),
         };
       }
 
       // POST /api/admin/send-message OR /api/local-upload (Live Bot Proxy / Human Takeover with Media)
       if ((rawPath.endsWith("/send-message") || rawPath.endsWith("/local-upload")) && httpMethod === "POST") {
-        const payload =
-          typeof event.body === "string" ? JSON.parse(event.body || "{}") : event.body || {};
-        const reqChatId = String(payload.chatId || payload.ownerId || "").trim();
-        const configuredAdminId = String(process.env.CHAT_ID || CHAT_ID || "5275149287").trim();
-
-        if (reqChatId !== "5275149287" && reqChatId !== configuredAdminId) {
+        const payload = parseJsonBody(event.body);
+        const reqChatId = String(payload.ownerId || payload.chatId || "").trim();
+        if (!isOwnerIdValid(reqChatId, CHAT_ID)) {
           return {
             statusCode: 403,
             headers: CORS_HEADERS,
@@ -412,112 +418,76 @@ exports.handler = async (event, context) => {
           };
         }
 
-        const targetChatId = payload.targetChatId;
-        const text = (payload.text || "").trim();
-        const mediaBase64 = payload.mediaBase64 || null;
-        const mediaType = payload.mediaType || "";
-        const fileName = payload.fileName || "";
-        const caption = payload.caption || text;
-        const hasSpoiler = Boolean(payload.hasSpoiler);
-
-        if (!targetChatId) {
-          return {
-            statusCode: 400,
-            headers: CORS_HEADERS,
-            body: JSON.stringify({ error: "targetChatId is required." }),
-          };
-        }
-
-        let sentMsg = null;
-        let recordedContent = text;
         try {
-          if (mediaBase64) {
-            const cleanBase64 = mediaBase64.replace(/^data:[^;]+;base64,/, "");
-            const buffer = Buffer.from(cleanBase64, "base64");
-
-            const isVideo = mediaType.startsWith("video/") || /\.(mp4|mov|webm|mkv|avi)$/i.test(fileName);
-            const isImage = mediaType.startsWith("image/") || /\.(png|jpg|jpeg|gif|webp)$/i.test(fileName);
-
-            const mediaOptions = {};
-            if (caption) {
-              mediaOptions.caption = markdownToTelegramHtml(caption);
-              mediaOptions.parse_mode = "HTML";
-            }
-            if (hasSpoiler) mediaOptions.has_spoiler = true;
-
-            if (isVideo) {
-              sentMsg = await bot.telegram.sendVideo(
-                targetChatId,
-                { source: buffer, filename: fileName || "video.mp4" },
-                Object.keys(mediaOptions).length > 0 ? mediaOptions : undefined
-              );
-              recordedContent = `[Video] ${caption || ""}`.trim();
-            } else if (isImage) {
-              sentMsg = await bot.telegram.sendPhoto(
-                targetChatId,
-                { source: buffer, filename: fileName || "image.jpg" },
-                Object.keys(mediaOptions).length > 0 ? mediaOptions : undefined
-              );
-              recordedContent = `[Photo] ${caption || ""}`.trim();
-            } else {
-              sentMsg = await bot.telegram.sendDocument(
-                targetChatId,
-                { source: buffer, filename: fileName || "file" },
-                caption ? { caption: markdownToTelegramHtml(caption), parse_mode: "HTML" } : undefined
-              );
-              recordedContent = `[Document: ${fileName || "file"}] ${caption || ""}`.trim();
-            }
-          } else if (text) {
-            try {
-              sentMsg = await bot.telegram.sendMessage(targetChatId, markdownToTelegramHtml(text), {
-                parse_mode: "HTML",
-              });
-            } catch (tgFormatErr) {
-              sentMsg = await bot.telegram.sendMessage(targetChatId, text);
-            }
-          } else {
-            return {
-              statusCode: 400,
-              headers: CORS_HEADERS,
-              body: JSON.stringify({ error: "Either text, photo, or video is required." }),
-            };
-          }
-
-          const historyDoc = await History.create({
-            chatId: targetChatId,
-            role: "assistant",
-            content: recordedContent,
-            telegramMessageId: sentMsg?.message_id || null,
-            hasSpoiler: Boolean(hasSpoiler),
+          const result = await sendAdminMessage({
+            bot,
+            targetChatId: payload.targetChatId,
+            text: payload.text,
+            mediaBase64: payload.mediaBase64,
+            mediaType: payload.mediaType,
+            fileName: payload.fileName,
+            caption: payload.caption,
+            hasSpoiler: payload.hasSpoiler,
+            replyToMessageId: payload.replyToMessageId,
           });
 
           return {
             statusCode: 200,
             headers: CORS_HEADERS,
-            body: JSON.stringify({
-              success: true,
-              message: "Delivered via Bot",
-              history: historyDoc,
-              telegramMessageId: sentMsg?.message_id,
-            }),
+            body: JSON.stringify(result),
           };
         } catch (botErr) {
           console.error("Failed to send message via bot:", botErr);
           return {
-            statusCode: 500,
+            statusCode: botErr.statusCode || 500,
             headers: CORS_HEADERS,
             body: JSON.stringify({ error: `Bot delivery failed: ${botErr.message}` }),
           };
         }
       }
 
-      // 1.3 ADMIN DELETE MESSAGE ENDPOINT
+      // POST /api/admin/send-voice (Synthesize AI TTS Voice Note and Send via Bot)
+      if (rawPath === "/api/admin/send-voice" && httpMethod === "POST") {
+        const payload = parseJsonBody(event.body);
+        const reqChatId = String(payload.ownerId || payload.chatId || "").trim();
+        if (!isOwnerIdValid(reqChatId, CHAT_ID)) {
+          return {
+            statusCode: 403,
+            headers: CORS_HEADERS,
+            body: JSON.stringify({ error: "Unauthorized access to voice dispatch." }),
+          };
+        }
+
+        try {
+          const result = await sendAdminVoiceNote({
+            bot,
+            targetChatId: payload.targetChatId,
+            text: payload.text,
+            replyToMessageId: payload.replyToMessageId,
+          });
+
+          return {
+            statusCode: 200,
+            headers: CORS_HEADERS,
+            body: JSON.stringify(result),
+          };
+        } catch (voiceErr) {
+          console.error("Failed to send voice note via bot:", voiceErr);
+          return {
+            statusCode: voiceErr.statusCode || 500,
+            headers: CORS_HEADERS,
+            body: JSON.stringify({ error: `Voice dispatch failed: ${voiceErr.message}` }),
+          };
+        }
+      }
+
+      // POST /api/admin/delete-message OR /api/local-delete-message
       if ((rawPath.endsWith("/delete-message") || rawPath.endsWith("/local-delete-message")) && httpMethod === "POST") {
         try {
-          const body = JSON.parse(event.body || "{}");
+          const body = parseJsonBody(event.body);
           const { ownerId, messageId, chatId, telegramMessageId } = body;
 
-          if (String(ownerId || "") !== "5275149287" && String(ownerId || "") !== String(process.env.CHAT_ID || CHAT_ID || "5275149287")) {
+          if (!isOwnerIdValid(ownerId, CHAT_ID)) {
             return {
               statusCode: 403,
               headers: CORS_HEADERS,
@@ -525,46 +495,35 @@ exports.handler = async (event, context) => {
             };
           }
 
-          if (messageId) {
-            await History.findByIdAndDelete(messageId);
-          }
-
-          let tgDeleted = false;
-          if (chatId && telegramMessageId) {
-            try {
-              await bot.telegram.deleteMessage(chatId, telegramMessageId);
-              tgDeleted = true;
-            } catch (tgErr) {
-              console.warn("Could not delete message on Telegram:", tgErr.message);
-            }
-          }
+          const result = await deleteAdminMessage({
+            bot,
+            messageId,
+            chatId,
+            telegramMessageId,
+          });
 
           return {
             statusCode: 200,
             headers: CORS_HEADERS,
-            body: JSON.stringify({
-              success: true,
-              message: "Message deleted successfully",
-              telegramDeleted: tgDeleted,
-            }),
+            body: JSON.stringify(result),
           };
         } catch (delErr) {
           console.error("Failed to delete message:", delErr);
           return {
-            statusCode: 500,
+            statusCode: delErr.statusCode || 500,
             headers: CORS_HEADERS,
             body: JSON.stringify({ error: `Delete failed: ${delErr.message}` }),
           };
         }
       }
 
-      // 1.4 ADMIN EDIT MESSAGE ENDPOINT
+      // POST /api/admin/edit-message OR /api/local-edit-message
       if ((rawPath.endsWith("/edit-message") || rawPath.endsWith("/local-edit-message")) && httpMethod === "POST") {
         try {
-          const body = JSON.parse(event.body || "{}");
+          const body = parseJsonBody(event.body);
           const { ownerId, messageId, chatId, telegramMessageId, newText } = body;
 
-          if (String(ownerId) !== "5275149287") {
+          if (!isOwnerIdValid(ownerId, CHAT_ID)) {
             return {
               statusCode: 403,
               headers: CORS_HEADERS,
@@ -572,95 +531,85 @@ exports.handler = async (event, context) => {
             };
           }
 
-          if (!newText || !newText.trim()) {
-            return {
-              statusCode: 400,
-              headers: CORS_HEADERS,
-              body: JSON.stringify({ error: "newText is required." }),
-            };
-          }
-
-          let updatedDoc = null;
-          if (messageId) {
-            updatedDoc = await History.findByIdAndUpdate(
-              messageId,
-              { content: newText.trim() },
-              { new: true }
-            );
-          }
-
-          let tgEdited = false;
-          if (chatId && telegramMessageId) {
-            try {
-              await bot.telegram.editMessageText(chatId, telegramMessageId, undefined, newText.trim());
-              tgEdited = true;
-            } catch (tgErr) {
-              try {
-                await bot.telegram.editMessageCaption(chatId, telegramMessageId, undefined, newText.trim());
-                tgEdited = true;
-              } catch (captionErr) {
-                console.warn("Could not edit Telegram message text/caption:", captionErr.message);
-              }
-            }
-          }
+          const result = await editAdminMessage({
+            bot,
+            messageId,
+            chatId,
+            telegramMessageId,
+            newText,
+          });
 
           return {
             statusCode: 200,
             headers: CORS_HEADERS,
-            body: JSON.stringify({
-              success: true,
-              message: "Message edited successfully",
-              telegramEdited: tgEdited,
-              history: updatedDoc,
-            }),
+            body: JSON.stringify(result),
           };
         } catch (editErr) {
           console.error("Failed to edit message:", editErr);
           return {
-            statusCode: 500,
+            statusCode: editErr.statusCode || 500,
             headers: CORS_HEADERS,
             body: JSON.stringify({ error: `Edit failed: ${editErr.message}` }),
           };
         }
       }
 
-      // 1.5 ADMIN ALERTS / NOTIFICATIONS ENDPOINTS
-      if (rawPath.endsWith("/api/admin/alerts") && httpMethod === "GET") {
+      // POST /api/admin/broadcast (Owner Only Announcement Dispatcher)
+      if (rawPath === "/api/admin/broadcast" && httpMethod === "POST") {
         try {
-          const alerts = await Alert.find().sort({ createdAt: -1 }).limit(30);
-          const unreadCount = await Alert.countDocuments({ isRead: false });
+          const body = parseJsonBody(event.body);
+          const reqChatId = String(body.ownerId || body.chatId || "").trim();
+          if (!isOwnerIdValid(reqChatId, CHAT_ID)) {
+            return {
+              statusCode: 403,
+              headers: CORS_HEADERS,
+              body: JSON.stringify({ error: "Unauthorized. Owner clearance required." }),
+            };
+          }
+
+          const result = await broadcastAdminMessage({
+            bot,
+            text: body.text,
+            segment: body.segment,
+            targetIds: body.targetIds,
+            dryRun: Boolean(body.dryRun),
+          });
 
           return {
             statusCode: 200,
             headers: CORS_HEADERS,
-            body: JSON.stringify({ ok: true, alerts, unreadCount }),
+            body: JSON.stringify(result),
           };
-        } catch (alertErr) {
-          console.error("Failed to fetch alerts:", alertErr);
+        } catch (bcErr) {
+          console.error("Broadcast error:", bcErr);
           return {
-            statusCode: 500,
+            statusCode: bcErr.statusCode || 500,
             headers: CORS_HEADERS,
-            body: JSON.stringify({ error: `Alerts fetch failed: ${alertErr.message}` }),
+            body: JSON.stringify({ error: bcErr.message }),
           };
         }
       }
 
-      if (rawPath.endsWith("/api/admin/alerts/mark-read") && httpMethod === "POST") {
-        try {
-          await Alert.updateMany({ isRead: false }, { isRead: true });
+      // GET /api/admin/health (Owner Only Diagnostics & Live AI Ping)
+      if (rawPath === "/api/admin/health" && httpMethod === "GET") {
+        const reqChatId = String(queryParams.chatId || queryParams.ownerId || "").trim();
+        if (!isOwnerIdValid(reqChatId, CHAT_ID)) {
           return {
-            statusCode: 200,
+            statusCode: 403,
             headers: CORS_HEADERS,
-            body: JSON.stringify({ ok: true, message: "Alerts marked as read" }),
-          };
-        } catch (markErr) {
-          console.error("Failed to mark alerts as read:", markErr);
-          return {
-            statusCode: 500,
-            headers: CORS_HEADERS,
-            body: JSON.stringify({ error: `Alerts mark-read failed: ${markErr.message}` }),
+            body: JSON.stringify({ error: "Unauthorized" }),
           };
         }
+
+        const health = await getAdminHealth({
+          pingAi: queryParams.pingAi === "true" || queryParams.pingAi === "1",
+        });
+
+        return {
+          statusCode: 200,
+          headers: CORS_HEADERS,
+          body: JSON.stringify(health),
+        };
       }
     }
 
@@ -726,7 +675,7 @@ exports.handler = async (event, context) => {
   } catch (error) {
     console.error("Lambda error:", error);
     return {
-      statusCode: 500,
+      statusCode: error.statusCode || 500,
       headers: CORS_HEADERS,
       body: JSON.stringify({ error: error.message }),
     };

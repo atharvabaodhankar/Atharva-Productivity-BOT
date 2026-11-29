@@ -5,7 +5,7 @@ const { connectToDatabase } = require("../config/db");
 
 const PORT = Number(process.env.PORT) || 8080;
 
-function readRequestBody(req, maxBytes = 15 * 1024 * 1024) {
+function readRequestBody(req, maxBytes = 32 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let total = 0;
@@ -14,7 +14,9 @@ function readRequestBody(req, maxBytes = 15 * 1024 * 1024) {
       total += chunk.length;
       if (total > maxBytes) {
         req.destroy();
-        reject(new Error("Payload too large"));
+        const err = new Error("Payload too large (exceeds 32MB limit)");
+        err.statusCode = 413;
+        reject(err);
         return;
       }
       chunks.push(chunk);
@@ -84,7 +86,7 @@ const server = http.createServer(async (req, res) => {
   } catch (err) {
     console.error("Cloud Run HTTP handler error:", err);
     if (!res.headersSent) {
-      res.writeHead(500, { "Content-Type": "application/json" });
+      res.writeHead(err.statusCode || 500, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ error: err.message || "Internal server error" }));
     }
   }

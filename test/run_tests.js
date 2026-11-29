@@ -518,11 +518,13 @@ it("sanitizes uncleaned 'Yesterday dinner' note in formatTransactionReceipt", ()
   assert.ok(receipt.includes('Successfully logged expense of ₹100.00 for "Dinner" (cash wallet).'));
 });
 
-// 7. Bookmark Extraction & Zero-Censorship Tests
-console.log("🔖 7. Bookmark Extraction & Zero-Censorship Policy:");
+// 7. Bookmark Extraction & SFW Cleanup Verification
+console.log("🔖 7. Bookmark Extraction, Zero-Censorship & Legacy NSFW Purge:");
 
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
 const { extractUrlAndTitle } = require("../src/bot/commands/bookmark");
-const { checkEasterEggOrNsfw, SFW_REFUSAL_MESSAGE } = require("../src/utils/easterEggDetector");
 
 it("extracts clean URL and title from quoted input", () => {
   const res = extractUrlAndTitle('"https://github.com/atharvabaodhankar/AtharvaOS" AtharvaOS Repo');
@@ -548,21 +550,31 @@ it("extracts adult and explicit links without censoring or failing", () => {
   assert.strictEqual(res.title, "Spicy Video");
 });
 
-it("bypasses Easter egg and NSFW guardrails on URLs and bookmarks", () => {
-  const adultUrlCheck = checkEasterEggOrNsfw('bookmark "https://pornhub.com/video"');
-  assert.strictEqual(adultUrlCheck, null);
+it("confirms legacy NSFW, meme, and easter-egg files/commands are completely removed", () => {
+  const rootDir = path.resolve(__dirname, "..");
+  assert.strictEqual(fs.existsSync(path.join(rootDir, "src/bot/commands/easterEggs.js")), false);
+  assert.strictEqual(fs.existsSync(path.join(rootDir, "src/utils/easterEggDetector.js")), false);
+  assert.strictEqual(fs.existsSync(path.join(rootDir, "src/models/Alert.js")), false);
+  assert.strictEqual(fs.existsSync(path.join(rootDir, "src/services/memeService.js")), false);
+  assert.strictEqual(fs.existsSync(path.join(rootDir, "src/models/MemeRequest.js")), false);
 
-  const xxxUrlCheck = checkEasterEggOrNsfw("https://xxx-adult-site.com");
-  assert.strictEqual(xxxUrlCheck, null);
+  const botIndexSrc = fs.readFileSync(path.join(rootDir, "src/bot/index.js"), "utf8");
+  assert.ok(!botIndexSrc.includes("easterEggs"));
 
-  const bookmarkWordCheck = checkEasterEggOrNsfw("bookmark this sex education article");
-  assert.strictEqual(bookmarkWordCheck, null);
+  const textHandlerSrc = fs.readFileSync(path.join(rootDir, "src/bot/handlers/textHandler.js"), "utf8");
+  assert.ok(!textHandlerSrc.includes("easterEggDetector"));
+  assert.ok(!textHandlerSrc.includes("checkEasterEggOrNsfw"));
 });
 
-it("flags NSFW keyword queries and provides SFW refusal message", () => {
-  const trigger = checkEasterEggOrNsfw("send nsfw");
-  assert.ok(trigger && trigger.isNsfw);
-  assert.ok(SFW_REFUSAL_MESSAGE.includes("100% SFW"));
+it("retains strict SFW guardrail and private link vault in system prompt", () => {
+  const prompt = buildSystemPrompt({
+    user: { telegramId: 5275149287, firstName: "Atharva" },
+    memories: [],
+    historyText: "",
+  });
+  assert.ok(prompt.includes("STRICT SFW POLICY"));
+  assert.ok(prompt.includes("100% SFW"));
+  assert.ok(prompt.includes("PRIVATE LINK VAULT"));
 });
 
 // 8. Casual Greetings & Text Handler Stability
@@ -667,11 +679,474 @@ it("detects GCP runtime config via K_SERVICE cleanly", () => {
   else process.env.K_SERVICE = prevK;
 });
 
-// Summary
-console.log(`\n========================================`);
-console.log(`Results: ${passed} / ${total} tests passed! ✨`);
-console.log(`========================================\n`);
+// 10. Admin Console Frontend Integrity Tests
+console.log("\n🎨 10. Admin Console UI & DOM Consistency Tests:");
 
-if (passed !== total) {
-  process.exit(1);
+it("verifies admin-console/app.js parses cleanly with zero syntax errors", () => {
+  const appJs = fs.readFileSync(path.resolve(__dirname, "../admin-console/app.js"), "utf8");
+  new vm.Script(appJs);
+});
+
+it("verifies every getElementById in admin-console/app.js exists in index.html or dynamic templates", () => {
+  const indexHtml = fs.readFileSync(path.resolve(__dirname, "../admin-console/index.html"), "utf8");
+  const appJs = fs.readFileSync(path.resolve(__dirname, "../admin-console/app.js"), "utf8");
+
+  const htmlIds = new Set(Array.from(indexHtml.matchAll(/\bid="([^"]+)"/g)).map((m) => m[1]));
+  const dynamicIds = new Set(Array.from(appJs.matchAll(/\bid="([^"]+)"/g)).map((m) => m[1]));
+  const jsIds = Array.from(appJs.matchAll(/document\.getElementById\("([^"]+)"\)/g)).map((m) => m[1]);
+
+  assert.ok(jsIds.length >= 40, "Expected at least 40 bound DOM IDs in app.js");
+  for (const id of jsIds) {
+    assert.ok(
+      htmlIds.has(id) || dynamicIds.has(id),
+      `DOM ID "${id}" referenced in app.js is missing from index.html and dynamic templates`
+    );
+  }
+});
+
+it("ensures admin-console avoids native prompt/confirm/alert and legacy strings", () => {
+  const indexHtml = fs.readFileSync(path.resolve(__dirname, "../admin-console/index.html"), "utf8");
+  const appJs = fs.readFileSync(path.resolve(__dirname, "../admin-console/app.js"), "utf8");
+
+  assert.ok(!/\b(?:window\.)?(?:prompt|confirm|alert)\s*\(/.test(appJs), "Native prompt/confirm/alert must not be used");
+  assert.ok(!indexHtml.includes("MISSION CONTROL // LOCAL"));
+  assert.ok(!indexHtml.includes("EASTER EGG"));
+  assert.ok(!appJs.includes("/admin/alerts"));
+});
+
+// 11. Async Admin Service, Auth & Serve-Admin HTTP Tests
+async function itAsync(name, fn) {
+  total++;
+  try {
+    await fn();
+    console.log(`  ✅ ${name}`);
+    passed++;
+  } catch (err) {
+    console.error(`  ❌ ${name}`);
+    console.error(`     Error: ${err.message}`);
+  }
 }
+
+(async () => {
+  console.log("\n🛡️ 11. Admin Service, Auth Gate & HTTP Server Tests:");
+
+  const {
+    getAdminStats,
+    getAdminConversations,
+    getAdminUserDetail,
+    updateAdminUserPreferences,
+    sendAdminMessage,
+    editAdminMessage,
+    deleteAdminMessage,
+    broadcastAdminMessage,
+  } = require("../src/services/adminService");
+
+  await itAsync("getAdminStats avoids 100-user truncation, uses aggregation (no N+1), and hides raw SpendWise keys", async () => {
+    // Generate 125 users where user #125 is the most recently active
+    const mockUsers = Array.from({ length: 125 }, (_, i) => ({
+      _id: `u_${i + 1}`,
+      telegramId: 1000 + i + 1,
+      firstName: `User${i + 1}`,
+      username: `user${i + 1}`,
+      spendwiseApiKey: i === 124 ? "spw_live_secret_do_not_leak_123456" : "",
+      createdAt: new Date(Date.now() - (200 - i) * 60000),
+      preferences: { morningSummaryEnabled: true, nightlyReflectionEnabled: true, dailyRemindersEnabled: true },
+    }));
+
+    let historyAggCalled = 0;
+    let memoryAggCalled = 0;
+
+    const mockUserModel = {
+      find: () => ({
+        select: () => ({
+          lean: async () => mockUsers,
+        }),
+      }),
+    };
+    const mockHistoryModel = {
+      aggregate: async () => {
+        historyAggCalled++;
+        return [
+          {
+            _id: 1125,
+            messageCount: 15,
+            lastActive: new Date(),
+            lastMessageSnippet: "Latest message from user 125",
+            lastRole: "user",
+            userMessages: 8,
+            botMessages: 7,
+          },
+          {
+            _id: 1001,
+            messageCount: 3,
+            lastActive: new Date(Date.now() - 86400000),
+            lastMessageSnippet: "Old message",
+            lastRole: "assistant",
+            userMessages: 1,
+            botMessages: 2,
+          },
+        ];
+      },
+      countDocuments: async () => 5,
+      distinct: async () => [1125],
+    };
+    const mockMemoryModel = {
+      aggregate: async () => {
+        memoryAggCalled++;
+        return [
+          {
+            _id: 1125,
+            totalItems: 4,
+            completedTasks: 2,
+            pendingTasks: 1,
+            activeReminders: 1,
+            bookmarksCount: 1,
+            goalsCount: 0,
+            projectsCount: 0,
+          },
+        ];
+      },
+    };
+    const mockStatsModel = {
+      findOne: () => ({
+        lean: async () => ({
+          totalInputTokens: 1200,
+          totalOutputTokens: 800,
+          totalTokens: 2000,
+          totalAiRequests: 14,
+          voiceNotesGenerated: 3,
+          modelBreakdown: { vertex_muse_ember_1_0: 14 },
+        }),
+      }),
+    };
+    const mockGroupConfig = { find: () => ({ lean: async () => [] }) };
+
+    const result = await getAdminStats({
+      User: mockUserModel,
+      History: mockHistoryModel,
+      Memory: mockMemoryModel,
+      SystemStats: mockStatsModel,
+      GroupConfig: mockGroupConfig,
+    });
+
+    assert.strictEqual(historyAggCalled, 1);
+    assert.strictEqual(memoryAggCalled, 1);
+    assert.strictEqual(result.totalUsers, 125);
+    assert.strictEqual(result.users[0].telegramId, 1125);
+    assert.strictEqual(result.users[0].spendwiseConnected, true);
+    assert.strictEqual(result.users[0].spendwiseApiKey, undefined);
+    assert.strictEqual(result.system.totalTokens, 2000);
+    assert.strictEqual(result.system.voiceNotesGenerated, 3);
+    assert.strictEqual(result.spendwiseConnectedUsers, 1);
+  });
+
+  await itAsync("getAdminConversations returns latest messages in chronological order with hasMore pagination", async () => {
+    const descBatch = [
+      { _id: "m3", chatId: 123, role: "assistant", content: "Newest reply", createdAt: new Date("2026-11-29T10:02:00Z") },
+      { _id: "m2", chatId: 123, role: "user", content: "Second msg", createdAt: new Date("2026-11-29T10:01:00Z") },
+    ];
+
+    const mockHistory = {
+      find: () => ({
+        sort: () => ({
+          limit: () => ({
+            lean: async () => [...descBatch],
+          }),
+        }),
+      }),
+      countDocuments: async () => 10,
+    };
+    const mockUser = {
+      findOne: () => ({
+        select: () => ({
+          lean: async () => ({ telegramId: 123, firstName: "Atharva", username: "op_athu" }),
+        }),
+      }),
+    };
+
+    const res = await getAdminConversations({
+      targetChatId: "123",
+      limit: 2,
+      History: mockHistory,
+      User: mockUser,
+      GroupConfig: { findOne: () => ({ lean: async () => null }) },
+    });
+
+    assert.strictEqual(res.totalCount, 10);
+    assert.strictEqual(res.hasMore, true);
+    assert.strictEqual(res.messages[0]._id, "m2");
+    assert.strictEqual(res.messages[1]._id, "m3");
+  });
+
+  await itAsync("getAdminUserDetail masks SpendWise key, excludes embeddings, and categorizes workspace", async () => {
+    let excludedEmbedding = false;
+    const res = await getAdminUserDetail({
+      targetChatId: "5275149287",
+      User: {
+        findOne: () => ({
+          lean: async () => ({
+            telegramId: 5275149287,
+            firstName: "Atharva",
+            spendwiseApiKey: "spw_live_68fcc5bf72baf6e87af25afd751e3cc1087dc1d1cd3f6667",
+            preferences: { personaStyle: "desi-hype" },
+          }),
+        }),
+      },
+      Memory: {
+        find: () => ({
+          select: (sel) => {
+            excludedEmbedding = sel === "-embedding";
+            return {
+              sort: () => ({
+                limit: () => ({
+                  lean: async () => [
+                    { _id: "1", type: "task", content: "Ship admin redesign", completed: false },
+                    { _id: "2", type: "reminder", content: "Drink water", completed: false },
+                    { _id: "3", type: "bookmark", content: "Repo", url: "https://github.com" },
+                  ],
+                }),
+              }),
+            };
+          },
+        }),
+      },
+      History: { countDocuments: async () => 5 },
+      GroupConfig: { findOne: () => ({ lean: async () => null }) },
+    });
+
+    assert.strictEqual(excludedEmbedding, true);
+    assert.strictEqual(res.user.spendwiseConnected, true);
+    assert.ok(res.user.spendwiseKeyMasked.includes("••••••••"));
+    assert.strictEqual(res.user.spendwiseApiKey, undefined);
+    assert.strictEqual(res.workspace.tasks.length, 1);
+    assert.strictEqual(res.workspace.reminders.length, 1);
+    assert.strictEqual(res.workspace.bookmarks.length, 1);
+  });
+
+  await itAsync("updateAdminUserPreferences updates user prefs and group active flag safely", async () => {
+    let savedGroup = null;
+    const res = await updateAdminUserPreferences({
+      targetChatId: -100123456,
+      preferences: { morningSummaryEnabled: false, personaStyle: "professional" },
+      groupEnabled: false,
+      User: {
+        findOneAndUpdate: () => ({
+          lean: async () => ({ preferences: { morningSummaryEnabled: false, personaStyle: "professional" } }),
+        }),
+      },
+      GroupConfig: {
+        findOneAndUpdate: (_q, update) => ({
+          lean: async () => {
+            savedGroup = update.$set.enabled;
+            return { enabled: savedGroup };
+          },
+        }),
+      },
+    });
+    assert.strictEqual(res.ok, true);
+    assert.strictEqual(savedGroup, false);
+  });
+
+  await itAsync("handles empty DB and boundary error inputs cleanly across adminService", async () => {
+    const emptyStats = await getAdminStats({
+      User: { find: () => ({ select: () => ({ lean: async () => [] }) }) },
+      History: {
+        aggregate: async () => [],
+        countDocuments: async () => 0,
+        distinct: async () => [],
+      },
+      Memory: { aggregate: async () => [] },
+      SystemStats: { findOne: () => ({ lean: async () => null }) },
+      GroupConfig: { find: () => ({ lean: async () => [] }) },
+    });
+    assert.strictEqual(emptyStats.totalUsers, 0);
+    assert.strictEqual(emptyStats.completionRate, 0);
+    assert.deepStrictEqual(emptyStats.users, []);
+
+    await assert.rejects(
+      () => getAdminConversations({ targetChatId: "not_a_number" }),
+      (err) => err.statusCode === 400
+    );
+    await assert.rejects(
+      () => getAdminUserDetail({ targetChatId: "" }),
+      (err) => err.statusCode === 400
+    );
+    await assert.rejects(
+      () => sendAdminMessage({ bot: {}, targetChatId: 123, text: "   " }),
+      (err) => err.statusCode === 400
+    );
+    await assert.rejects(
+      () => editAdminMessage({ bot: {}, chatId: 123, telegramMessageId: 1, newText: "" }),
+      (err) => err.statusCode === 400
+    );
+    await assert.rejects(
+      () => broadcastAdminMessage({ bot: {}, text: "   ", dryRun: false }),
+      (err) => err.statusCode === 400
+    );
+  });
+
+  await itAsync("sendAdminMessage, editAdminMessage, and deleteAdminMessage support replyTo, HTML edit, and delete", async () => {
+    let lastSent = null;
+    let lastEdited = null;
+    let lastDeleted = null;
+    const mockBot = {
+      telegram: {
+        sendMessage: async (cid, html, opts) => {
+          lastSent = { cid, html, opts };
+          return { message_id: 901 };
+        },
+        editMessageText: async (cid, mid, inline, html, opts) => {
+          lastEdited = { cid, mid, html, opts };
+        },
+        deleteMessage: async (cid, mid) => {
+          lastDeleted = { cid, mid };
+        },
+      },
+    };
+    const mockHistory = {
+      create: async (doc) => ({ _id: "h1", ...doc }),
+      findByIdAndUpdate: async (id, upd) => ({ _id: id, ...upd }),
+      findByIdAndDelete: async () => ({ _id: "h1" }),
+    };
+
+    const sent = await sendAdminMessage({
+      bot: mockBot,
+      targetChatId: 5275149287,
+      text: "Hello **boss**",
+      replyToMessageId: 55,
+      History: mockHistory,
+    });
+    assert.strictEqual(sent.telegramMessageId, 901);
+    assert.strictEqual(lastSent.opts.reply_parameters.message_id, 55);
+    assert.ok(lastSent.html.includes("<b>boss</b>"));
+
+    const edited = await editAdminMessage({
+      bot: mockBot,
+      messageId: "h1",
+      chatId: 5275149287,
+      telegramMessageId: 901,
+      newText: "Updated **message**",
+      History: mockHistory,
+    });
+    assert.strictEqual(edited.telegramEdited, true);
+    assert.ok(lastEdited.html.includes("<b>message</b>"));
+
+    const deleted = await deleteAdminMessage({
+      bot: mockBot,
+      messageId: "h1",
+      chatId: 5275149287,
+      telegramMessageId: 901,
+      History: mockHistory,
+    });
+    assert.strictEqual(deleted.telegramDeleted, true);
+    assert.deepStrictEqual(lastDeleted, { cid: 5275149287, mid: 901 });
+  });
+
+  await itAsync("broadcastAdminMessage supports dryRun preview and segmented delivery", async () => {
+    const sentTargets = [];
+    const mockUsers = [
+      { telegramId: 101, firstName: "A", spendwiseApiKey: "spw_live_123" },
+      { telegramId: 102, firstName: "B", spendwiseApiKey: "" },
+    ];
+    const mockUserModel = {
+      find: () => ({
+        select: () => ({
+          lean: async () => mockUsers,
+        }),
+      }),
+    };
+    const mockHistory = {
+      create: async () => ({}),
+      distinct: async () => [101, 102],
+    };
+
+    const dry = await broadcastAdminMessage({
+      segment: "spendwise_users",
+      text: "Feature update!",
+      dryRun: true,
+      User: mockUserModel,
+      History: mockHistory,
+    });
+    assert.strictEqual(dry.dryRun, true);
+    assert.strictEqual(dry.recipientCount, 1);
+    assert.strictEqual(dry.recipients[0].telegramId, 101);
+
+    const live = await broadcastAdminMessage({
+      bot: {},
+      segment: "spendwise_users",
+      text: "Feature update!",
+      dryRun: false,
+      User: mockUserModel,
+      History: mockHistory,
+      senderFn: async (_bot, cid) => {
+        sentTargets.push(cid);
+        return { message_id: 777 };
+      },
+    });
+    assert.strictEqual(live.sentCount, 1);
+    assert.deepStrictEqual(sentTargets, [101]);
+  });
+
+  await itAsync("lambda handler rejects missing/invalid x-admin-secret before touching DB", async () => {
+    const prevSecret = process.env.ADMIN_SECRET;
+    process.env.ADMIN_SECRET = "test_secret_abc";
+    const { handler } = require("../src/handlers/lambda");
+
+    const r1 = await handler({ httpMethod: "GET", path: "/api/stats", queryStringParameters: { chatId: "5275149287" }, headers: {} });
+    assert.strictEqual(r1.statusCode, 401);
+
+    const r2 = await handler({
+      httpMethod: "POST",
+      path: "/api/admin/broadcast",
+      headers: { "x-admin-secret": "wrong" },
+      body: JSON.stringify({ ownerId: "5275149287", text: "hi" }),
+    });
+    assert.strictEqual(r2.statusCode, 401);
+
+    if (prevSecret === undefined) delete process.env.ADMIN_SECRET;
+    else process.env.ADMIN_SECRET = prevSecret;
+  });
+
+  await itAsync("serve-admin HTTP server enforces auth on /api/stats, serves static UI, and blocks path traversal", async () => {
+    const prevSecret = process.env.ADMIN_SECRET;
+    process.env.ADMIN_SECRET = "local_test_secret_99";
+    const { createAdminServer } = require("../serve-admin");
+    const server = createAdminServer();
+
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = server.address().port;
+    const base = `http://127.0.0.1:${port}`;
+
+    try {
+      const unauthStats = await fetch(`${base}/api/stats?chatId=5275149287`);
+      assert.strictEqual(unauthStats.status, 401);
+
+      const unauthConvo = await fetch(`${base}/api/admin/conversations?chatId=5275149287&targetChatId=5275149287`);
+      assert.strictEqual(unauthConvo.status, 401);
+
+      const indexRes = await fetch(`${base}/`);
+      assert.strictEqual(indexRes.status, 200);
+      const html = await indexRes.text();
+      assert.ok(html.includes("AtharvaOS Bot Studio"));
+
+      const cssRes = await fetch(`${base}/admin/style.css`);
+      assert.strictEqual(cssRes.status, 200);
+
+      const traversalRes = await fetch(`${base}/..%2Fpackage.json`);
+      assert.ok(traversalRes.status === 403 || traversalRes.status === 404);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+      if (prevSecret === undefined) delete process.env.ADMIN_SECRET;
+      else process.env.ADMIN_SECRET = prevSecret;
+    }
+  });
+
+  // Summary
+  console.log(`\n========================================`);
+  console.log(`Results: ${passed} / ${total} tests passed! ✨`);
+  console.log(`========================================\n`);
+
+  if (passed !== total) {
+    process.exit(1);
+  }
+})();
