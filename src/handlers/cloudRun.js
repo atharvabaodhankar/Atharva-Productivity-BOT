@@ -30,6 +30,12 @@ function readRequestBody(req, maxBytes = 32 * 1024 * 1024) {
   });
 }
 
+function isCronAuthorized(headers = {}, queryParams = {}, expectedSecret = process.env.CRON_SECRET || "") {
+  if (!expectedSecret) return false;
+  const providedSecret = headers["x-cron-secret"] || queryParams.cron_secret || "";
+  return providedSecret === expectedSecret;
+}
+
 const server = http.createServer(async (req, res) => {
   try {
     const parsedUrl = new URL(req.url, `http://${req.headers.host || "localhost"}`);
@@ -53,11 +59,9 @@ const server = http.createServer(async (req, res) => {
 
     const body = req.method === "GET" || req.method === "HEAD" ? "" : await readRequestBody(req);
 
-    // Secure Cloud Scheduler cron endpoints
+    // Secure Cloud Scheduler cron endpoints (fail closed if CRON_SECRET is unset)
     if (pathname === "/cron" || pathname.startsWith("/cron/")) {
-      const expectedSecret = process.env.CRON_SECRET || "";
-      const providedSecret = req.headers["x-cron-secret"] || queryStringParameters.cron_secret || "";
-      if (expectedSecret && providedSecret !== expectedSecret) {
+      if (!isCronAuthorized(req.headers, queryStringParameters)) {
         res.writeHead(401, { "Content-Type": "application/json" });
         return res.end(JSON.stringify({ error: "Unauthorized cron trigger" }));
       }
@@ -92,15 +96,19 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, "0.0.0.0", () => {
-  console.log(`🚀 AtharvaOS Cloud Run server listening on port ${PORT}`);
-  // Pre-warm MongoDB connection asynchronously after binding port
-  connectToDatabase()
-    .then(() => console.log("📦 MongoDB Atlas pre-warmed"))
-    .catch((err) => console.warn("⚠️ MongoDB pre-warm failed:", err.message));
-});
+if (require.main === module) {
+  server.listen(PORT, "0.0.0.0", () => {
+    console.log(`🚀 AtharvaOS Cloud Run server listening on port ${PORT}`);
+    // Pre-warm MongoDB connection asynchronously after binding port
+    connectToDatabase()
+      .then(() => console.log("📦 MongoDB Atlas pre-warmed"))
+      .catch((err) => console.warn("⚠️ MongoDB pre-warm failed:", err.message));
+  });
+}
 
 process.on("SIGTERM", () => {
   console.log("Shutting down Cloud Run server gracefully...");
   server.close(() => process.exit(0));
 });
+
+module.exports = { isCronAuthorized, server };
