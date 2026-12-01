@@ -89,11 +89,7 @@ async function checkUpcomingReminders(bot) {
             message = funReminders[Math.floor(Math.random() * funReminders.length)];
           }
 
-          await sendSafeTelegramMessage(bot, item.chatId, message, {
-            reply_markup: buildReminderAlertKeyboard(item._id),
-          });
-
-          // IF RECURRING REMINDER: Advance date to next occurrence (e.g. tomorrow) and reset reminderSent
+          // Atomically claim the reminder before sending to prevent duplicate alerts across concurrent cron runs
           if (item.isRecurring && item.type === "reminder") {
             const nextDate = new Date(item.date || now);
             if (item.recurrenceInterval === "weekly") {
@@ -104,26 +100,28 @@ async function checkUpcomingReminders(bot) {
             } else if (item.recurrenceInterval === "monthly") {
               nextDate.setMonth(nextDate.getMonth() + 1);
             } else {
-              // Daily
               nextDate.setDate(nextDate.getDate() + 1);
             }
-
             while (nextDate <= now) {
               nextDate.setDate(nextDate.getDate() + 1);
             }
 
-            await Memory.findByIdAndUpdate(item._id, {
-              date: nextDate,
-              reminderSent: false,
-              completed: false,
-            });
-          } else if (item.type === "reminder") {
-            // Pure one-time reminders: auto-complete immediately upon delivery
-            await Memory.findByIdAndUpdate(item._id, { reminderSent: true, completed: true });
+            const claimedRecurring = await Memory.findOneAndUpdate(
+              { _id: item._id, date: item.date },
+              { $set: { date: nextDate, reminderSent: false, completed: false } }
+            );
+            if (!claimedRecurring) continue;
           } else {
-            // Task/Deadline: mark reminderSent so it doesn't notify again
-            await Memory.findByIdAndUpdate(item._id, { reminderSent: true });
+            const claimed = await Memory.findOneAndUpdate(
+              { _id: item._id, reminderSent: { $ne: true } },
+              { $set: { reminderSent: true, ...(item.type === "reminder" ? { completed: true } : {}) } }
+            );
+            if (!claimed) continue;
           }
+
+          await sendSafeTelegramMessage(bot, item.chatId, message, {
+            reply_markup: buildReminderAlertKeyboard(item._id),
+          });
         } catch (err) {
           console.warn(`Failed sending reminder ${item._id}: ${err.message}`);
           // If Telegram rejected permanently (blocked, deleted chat), mark sent/completed so it doesn't loop
