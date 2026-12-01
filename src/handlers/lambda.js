@@ -1,6 +1,7 @@
 const bot = require("../bot");
 const { connectToDatabase } = require("../config/db");
-const { CHAT_ID } = require("../config/env");
+const { CHAT_ID, BOT_TOKEN } = require("../config/env");
+const { verifyTelegramInitData } = require("../utils/telegramAuth");
 const User = require("../models/User");
 const Memory = require("../models/Memory");
 const {
@@ -37,7 +38,7 @@ function parseJsonBody(body) {
 // Standard CORS headers for Telegram Mini App
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Requested-With, x-admin-secret, X-Admin-Secret",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Requested-With, x-admin-secret, X-Admin-Secret, x-telegram-init-data, X-Telegram-Init-Data",
   "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
   "Content-Type": "application/json",
 };
@@ -91,6 +92,37 @@ exports.handler = async (event, context) => {
       }
     }
 
+    // Pre-DB Mini App Auth Gate: Require verified Telegram WebApp initData or Admin Secret on /api/tasks & /api/preferences
+    let verifiedMiniAppUserId = null;
+    if (rawPath.startsWith("/api/tasks") || rawPath.startsWith("/api/preferences")) {
+      const reqSecret =
+        headers["x-admin-secret"] ||
+        headers["X-Admin-Secret"] ||
+        queryParams.admin_secret ||
+        "";
+      const { ADMIN_SECRET } = require("../config/env");
+      const expectedSecret = process.env.ADMIN_SECRET || ADMIN_SECRET;
+      const isAdminAuthed = Boolean(expectedSecret && reqSecret === expectedSecret);
+
+      if (!isAdminAuthed) {
+        const initData =
+          headers["x-telegram-init-data"] ||
+          headers["X-Telegram-Init-Data"] ||
+          queryParams.initData ||
+          "";
+        const botToken = process.env.BOT_TOKEN || BOT_TOKEN;
+        const verified = verifyTelegramInitData(initData, botToken);
+        if (!verified.valid) {
+          return {
+            statusCode: 401,
+            headers: CORS_HEADERS,
+            body: JSON.stringify({ error: "Unauthorized. Valid Telegram initData or x-admin-secret required." }),
+          };
+        }
+        verifiedMiniAppUserId = verified.userId;
+      }
+    }
+
     await connectToDatabase();
 
     // -------------------------------------------------------------
@@ -100,7 +132,7 @@ exports.handler = async (event, context) => {
 
       // GET /api/tasks?chatId=12345
       if (rawPath === "/api/tasks" && httpMethod === "GET") {
-        const chatId = queryParams.chatId;
+        const chatId = verifiedMiniAppUserId || queryParams.chatId;
         if (!chatId) {
           return {
             statusCode: 400,
@@ -153,6 +185,7 @@ exports.handler = async (event, context) => {
       if (rawPath === "/api/tasks" && httpMethod === "POST") {
         const payload =
           typeof event.body === "string" ? JSON.parse(event.body || "{}") : event.body || {};
+        if (verifiedMiniAppUserId) payload.chatId = verifiedMiniAppUserId;
 
         if (!payload.chatId || !payload.content) {
           return {
@@ -208,7 +241,8 @@ exports.handler = async (event, context) => {
       if (rawPath === "/api/tasks/toggle" && httpMethod === "PATCH") {
         const payload =
           typeof event.body === "string" ? JSON.parse(event.body || "{}") : event.body || {};
-        const { id, chatId, completed } = payload;
+        const { id, completed } = payload;
+        const chatId = verifiedMiniAppUserId || payload.chatId;
 
         const updated = await Memory.findOneAndUpdate(
           { _id: id, chatId },
@@ -236,7 +270,7 @@ exports.handler = async (event, context) => {
         const payload =
           typeof event.body === "string" ? JSON.parse(event.body || "{}") : event.body || {};
         const id = payload.id || queryParams.id;
-        const chatId = payload.chatId || queryParams.chatId;
+        const chatId = verifiedMiniAppUserId || payload.chatId || queryParams.chatId;
 
         await Memory.findOneAndDelete({ _id: id, chatId });
 
@@ -249,7 +283,7 @@ exports.handler = async (event, context) => {
 
       // GET /api/preferences?chatId=12345
       if (rawPath === "/api/preferences" && httpMethod === "GET") {
-        const chatId = queryParams.chatId;
+        const chatId = verifiedMiniAppUserId || queryParams.chatId;
         if (!chatId) {
           return {
             statusCode: 400,
@@ -275,7 +309,8 @@ exports.handler = async (event, context) => {
       if (rawPath === "/api/preferences" && httpMethod === "PATCH") {
         const payload =
           typeof event.body === "string" ? JSON.parse(event.body || "{}") : event.body || {};
-        const { chatId, morningSummaryEnabled, nightlyReflectionEnabled, dailyRemindersEnabled } = payload;
+        const { morningSummaryEnabled, nightlyReflectionEnabled, dailyRemindersEnabled } = payload;
+        const chatId = verifiedMiniAppUserId || payload.chatId;
         if (!chatId) {
           return {
             statusCode: 400,
