@@ -31,5 +31,6 @@ const historySchema = new mongoose.Schema(
 );
 
 historySchema.index({ chatId: 1, createdAt: -1 });
+historySchema.index({ createdAt: 1 }, { expireAfterSeconds: 60 * 60 * 24 * 90 });
 
 module.exports = mongoose.models.History || mongoose.model("History", historySchema);
