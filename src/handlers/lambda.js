@@ -153,17 +153,19 @@ exports.handler = async (event, context) => {
         const completed = tasks.filter((t) => t.completed).length;
         const pending = total - completed;
 
-        // Fetch Telegram Avatar if available
+        // Fetch Telegram Avatar only when explicitly requested
         let photoUrl = null;
-        try {
-          const photos = await bot.telegram.getUserProfilePhotos(Number(chatId), 0, 1);
-          if (photos && photos.total_count > 0 && photos.photos[0] && photos.photos[0].length > 0) {
-            const fileId = photos.photos[0][photos.photos[0].length - 1].file_id;
-            const fileLink = await bot.telegram.getFileLink(fileId);
-            photoUrl = fileLink.href || String(fileLink);
+        if (queryParams.includeAvatar === "1" || queryParams.includeAvatar === "true") {
+          try {
+            const photos = await bot.telegram.getUserProfilePhotos(Number(chatId), 0, 1);
+            if (photos && photos.total_count > 0 && photos.photos[0] && photos.photos[0].length > 0) {
+              const fileId = photos.photos[0][photos.photos[0].length - 1].file_id;
+              const fileLink = await bot.telegram.getFileLink(fileId);
+              photoUrl = fileLink.href || String(fileLink);
+            }
+          } catch (e) {
+            // Fallback
           }
-        } catch (e) {
-          // Fallback
         }
 
         return {
