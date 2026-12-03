@@ -141,8 +141,14 @@ exports.handler = async (event, context) => {
           };
         }
 
-        const user = await User.findOne({ telegramId: chatId });
-        const tasks = await Memory.find({ chatId }).sort({ completed: 1, date: 1, createdAt: -1 });
+        const rawLimit = Number(queryParams.limit) || 200;
+        const limit = Math.min(Math.max(rawLimit, 1), 200);
+        const user = await User.findOne({ telegramId: chatId }).lean();
+        const tasks = await Memory.find({ chatId })
+          .select("-embedding")
+          .sort({ completed: 1, date: 1, createdAt: -1 })
+          .limit(limit)
+          .lean();
         const total = tasks.length;
         const completed = tasks.filter((t) => t.completed).length;
         const pending = total - completed;
