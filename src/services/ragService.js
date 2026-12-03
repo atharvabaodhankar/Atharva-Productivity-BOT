@@ -26,12 +26,16 @@ async function retrieveRelevantMemories({
     return [];
   }
 
-  // 2. Fetch relevant memories for this user with embeddings (exclude stale completed reminders)
+  // 2. Fetch bounded recent memories for this user with embeddings (exclude stale completed reminders)
   const memories = await Memory.find({
     chatId,
     $nor: [{ type: "reminder", completed: true }],
     embedding: { $exists: true, $not: { $size: 0 } },
-  }).lean();
+  })
+    .select("content type url date projectName embedding")
+    .sort({ createdAt: -1 })
+    .limit(150)
+    .lean();
 
   if (!memories || memories.length === 0) {
     return [];
