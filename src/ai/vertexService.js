@@ -109,6 +109,7 @@ async function callMuseEmber({ projectId, modelId, token, body }) {
       Authorization: `Bearer ${token}`,
       "Content-Type": "application/json",
     },
+    signal: AbortSignal.timeout(20000),
     body: JSON.stringify({ model: modelId, ...body }),
   });
 
