@@ -33,6 +33,7 @@ async function callSpendWiseMcp(apiKey, method, params = {}) {
       Authorization: `Bearer ${apiKey.trim()}`,
       "Content-Type": "application/json",
     },
+    signal: AbortSignal.timeout(12000),
     body: JSON.stringify({
       jsonrpc: "2.0",
       id: Date.now(),
