@@ -8,7 +8,7 @@
  * Escapes characters for HTML entities (&, <, >)
  */
 function escapeHtml(str) {
-  return String(str)
+  return String(str || "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
@@ -301,6 +301,7 @@ async function sendTelegramHumanPaced(ctx, text, extra = {}) {
 }
 
 module.exports = {
+  escapeHtml,
   markdownToTelegramHtml,
   balanceTelegramTags,
   stripHtmlToCleanText,
