@@ -120,21 +120,27 @@ module.exports = (bot) => {
         });
       }
 
-      // 3. Fast AI answer for any inline query (with 1.5s-3s fast Groq inference)
+      // 3. Fast AI answer for any inline query (bounded to 6s so Telegram's 10s inline window never expires)
       if (rawQuery.length >= 2) {
         const senderName = ctx.from?.first_name || "Friend";
-        const aiRes = await executeWithFailover({
-          messages: [
-            {
-              role: "system",
-              content:
-                "You are AtharvaOS Inline Assistant. Give a crisp, accurate, helpful answer in 1 to 6 lines suitable for pasting directly into a Telegram chat. Never output XML tags, <think> blocks, or internal IDs.",
-            },
-            { role: "user", content: rawQuery },
-          ],
-          temperature: 0.5,
-          max_completion_tokens: 350,
-        });
+        let timer;
+        const aiRes = await Promise.race([
+          executeWithFailover({
+            messages: [
+              {
+                role: "system",
+                content:
+                  "You are AtharvaOS Inline Assistant. Give a crisp, accurate, helpful answer in 1 to 6 lines suitable for pasting directly into a Telegram chat. Never output XML tags, <think> blocks, or internal IDs.",
+              },
+              { role: "user", content: rawQuery },
+            ],
+            temperature: 0.5,
+            max_completion_tokens: 350,
+          }),
+          new Promise((_, reject) => {
+            timer = setTimeout(() => reject(new Error("Inline AI timeout")), 6000);
+          }),
+        ]).finally(() => clearTimeout(timer));
 
         const rawAnswer = aiRes?.choices?.[0]?.message?.content || "";
         const cleanAnswer = sanitizeOutput(rawAnswer, senderName);
