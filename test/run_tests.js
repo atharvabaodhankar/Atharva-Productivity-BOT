@@ -1258,6 +1258,13 @@ async function itAsync(name, fn) {
     assert.ok(aiRes.input_message_content.message_text.includes("4 &lt;exact&gt;"));
   });
 
+  await itAsync("detects shorthand expense phrases like 440 rs pizza and 50rs personal use", async () => {
+    const { isExpenseLoggingIntent } = require("../src/ai/aiService");
+    assert.strictEqual(isExpenseLoggingIntent("440 rs pizza"), true);
+    assert.strictEqual(isExpenseLoggingIntent("220 pizza"), true);
+    assert.strictEqual(isExpenseLoggingIntent("50rs personal use"), true);
+  });
+
   // Summary
   console.log(`\n========================================`);
   console.log(`Results: ${passed} / ${total} tests passed! ✨`);

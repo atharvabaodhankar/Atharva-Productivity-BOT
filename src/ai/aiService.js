@@ -179,6 +179,21 @@ function isExpenseLoggingIntent(text) {
     return true;
   }
 
+  // 7. Shorthand "<amount> <item>" (e.g. "220 pizza", "50 coffee", "120 auto")
+  const shorthandMatch = clean.match(/^\d+(?:\.\d+)?\s+([a-z][a-z0-9\s-]{1,40})$/i);
+  if (shorthandMatch && !/\?$/.test(clean)) {
+    const firstWordAfterNum = shorthandMatch[1].trim().split(/\s+/)[0].toLowerCase();
+    const nonExpenseUnits = new Set([
+      "min", "mins", "minute", "minutes", "sec", "secs", "second", "seconds",
+      "hr", "hrs", "hour", "hours", "day", "days", "week", "weeks", "month", "months", "year", "years",
+      "am", "pm", "km", "m", "cm", "mm", "kg", "g", "gm", "mg", "l", "ml", "gb", "mb", "kb", "tb",
+      "px", "rem", "em", "percent", "times", "x", "ways", "people", "persons", "step", "steps",
+    ]);
+    if (!nonExpenseUnits.has(firstWordAfterNum)) {
+      return true;
+    }
+  }
+
   return false;
 }
 
@@ -465,9 +480,15 @@ async function askAI({
   ]);
 
   const memories = isGroup ? [] : [...activeReminders, ...otherMemories];
-  const ragContext = relevantMemories.length > 0 ? formatRagContext(relevantMemories, user?.timezone) : "";
+  const isExpenseIntent = isExpenseLoggingIntent(textPrompt);
+  const hasSpendwise = Boolean(user && user.spendwiseApiKey);
+  const isolateExpenseTurn = isExpenseIntent && hasSpendwise;
+  const ragContext =
+    !isolateExpenseTurn && relevantMemories.length > 0
+      ? formatRagContext(relevantMemories, user?.timezone)
+      : "";
 
-  if (!isGroup && !base64ImageUrl && !isExpenseLoggingIntent(textPrompt)) {
+  if (!isGroup && !base64ImageUrl && !isExpenseIntent) {
     maybeSaveAutoMemories(chatId, textPrompt).catch(() => {});
   }
 
@@ -475,7 +496,7 @@ async function askAI({
     user,
     memories,
     pendingTasksCount,
-    historyText: historyContext,
+    historyText: isolateExpenseTurn ? "" : historyContext,
     ragContext,
     isGroupChat: isGroup,
     senderName,
@@ -499,7 +520,7 @@ async function askAI({
     { role: "system", content: systemPrompt },
   ];
 
-  if (Array.isArray(recentHistory) && recentHistory.length > 0) {
+  if (!isolateExpenseTurn && Array.isArray(recentHistory) && recentHistory.length > 0) {
     let lastRole = null;
     for (const h of recentHistory) {
       const role = h.role === "assistant" ? "assistant" : "user";
@@ -516,6 +537,11 @@ async function askAI({
             cleanContent
           ))
       ) {
+        // Also drop the paired user expense turn so stale amounts/notes don't linger
+        if (lastRole === "user" && messages.length > 1) {
+          messages.pop();
+          lastRole = messages.length > 1 ? messages[messages.length - 1].role : null;
+        }
         continue;
       }
 
@@ -539,9 +565,6 @@ async function askAI({
   const cleanInput = (message || "").trim().toLowerCase();
   const isDirectChat = isCasualGreeting(cleanInput) || isGroup || !!base64ImageUrl;
   const activeTools = isDirectChat ? undefined : getToolsForUser(user);
-
-  const isExpenseIntent = isExpenseLoggingIntent(textPrompt);
-  const hasSpendwise = Boolean(user && user.spendwiseApiKey);
 
   const bedrockToolChoice =
     isExpenseIntent && hasSpendwise
