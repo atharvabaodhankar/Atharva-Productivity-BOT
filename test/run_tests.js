@@ -1311,6 +1311,22 @@ async function itAsync(name, fn) {
     assert.strictEqual(rPrefs.statusCode, 401);
   });
 
+  await itAsync("enforces fail-closed CRON_SECRET on Cloud Run /cron and History 90-day TTL index", async () => {
+    const { isCronAuthorized } = require("../src/handlers/cloudRun");
+    assert.strictEqual(isCronAuthorized({}, {}, ""), false);
+    assert.strictEqual(isCronAuthorized({ "x-cron-secret": "wrong" }, {}, "sec123"), false);
+    assert.strictEqual(isCronAuthorized({ "x-cron-secret": "sec123" }, {}, "sec123"), true);
+    assert.strictEqual(isCronAuthorized({}, { cron_secret: "sec123" }, "sec123"), true);
+
+    const History = require("../src/models/History");
+    const indexes = History.schema.indexes();
+    const hasTtl = indexes.some(([fields, opts]) => fields.createdAt === 1 && opts?.expireAfterSeconds === 60 * 60 * 24 * 90);
+    assert.strictEqual(hasTtl, true);
+
+    const { escapeHtml } = require("../src/utils/telegramFormatter");
+    assert.strictEqual(escapeHtml("<script>&"), "&lt;script&gt;&amp;");
+  });
+
   // Summary
   console.log(`\n========================================`);
   console.log(`Results: ${passed} / ${total} tests passed! ✨`);
