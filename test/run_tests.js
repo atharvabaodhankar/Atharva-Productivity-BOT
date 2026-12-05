@@ -1265,6 +1265,52 @@ async function itAsync(name, fn) {
     assert.strictEqual(isExpenseLoggingIntent("50rs personal use"), true);
   });
 
+  // 12. Audit Security & Reliability Tests
+  console.log("🔐 12. Audit Security & Reliability Tests:");
+
+  await itAsync("verifies Telegram WebApp initData HMAC-SHA256 signatures and rejects tampering", async () => {
+    const crypto = require("crypto");
+    const { verifyTelegramInitData } = require("../src/utils/telegramAuth");
+    const botToken = "123456:TEST_BOT_TOKEN";
+    const authDate = Math.floor(Date.now() / 1000);
+    const userJson = JSON.stringify({ id: 5275149287, first_name: "Atharva" });
+    const params = new URLSearchParams({ auth_date: String(authDate), user: userJson });
+    const pairs = Array.from(params.entries())
+      .map(([k, v]) => `${k}=${v}`)
+      .sort()
+      .join("\n");
+    const secret = crypto.createHmac("sha256", "WebAppData").update(botToken).digest();
+    const hash = crypto.createHmac("sha256", secret).update(pairs).digest("hex");
+    params.set("hash", hash);
+
+    const ok = verifyTelegramInitData(params.toString(), botToken);
+    assert.strictEqual(ok.valid, true);
+    assert.strictEqual(ok.userId, "5275149287");
+
+    params.set("hash", "0".repeat(64));
+    const bad = verifyTelegramInitData(params.toString(), botToken);
+    assert.strictEqual(bad.valid, false);
+  });
+
+  await itAsync("lambda handler rejects unauthenticated /api/tasks and /api/preferences before touching DB", async () => {
+    const { handler } = require("../src/handlers/lambda");
+    const rTasks = await handler({
+      httpMethod: "GET",
+      path: "/api/tasks",
+      queryStringParameters: { chatId: "5275149287" },
+      headers: {},
+    });
+    assert.strictEqual(rTasks.statusCode, 401);
+
+    const rPrefs = await handler({
+      httpMethod: "PATCH",
+      path: "/api/preferences",
+      headers: {},
+      body: JSON.stringify({ chatId: "5275149287", dailyRemindersEnabled: false }),
+    });
+    assert.strictEqual(rPrefs.statusCode, 401);
+  });
+
   // Summary
   console.log(`\n========================================`);
   console.log(`Results: ${passed} / ${total} tests passed! ✨`);
