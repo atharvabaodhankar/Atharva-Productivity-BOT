@@ -1,23 +1,17 @@
 const { privateOnly } = require("../middlewares/privateOnly");
 const Memory = require("../../models/Memory");
 const { retrieveRelevantMemories } = require("../../services/ragService");
-
-function escapeHtmlBasic(str) {
-  return String(str || "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
-}
+const { escapeHtml } = require("../../utils/telegramFormatter");
 
 function buildMemoriesView(memories = [], searchQuery = "") {
   let message = searchQuery
-    ? `🧠 <b>Second Brain Search: "${escapeHtmlBasic(searchQuery)}"</b>\n`
+    ? `🧠 <b>Second Brain Search: "${escapeHtml(searchQuery)}"</b>\n`
     : `🧠 <b>Second Brain &amp; Auto-Memories</b>\n`;
   message += "━━━━━━━━━━━━━━━━━━━━━\n\n";
 
   if (!memories || memories.length === 0) {
     message += searchQuery
-      ? `<i>No memories matched "${escapeHtmlBasic(searchQuery)}".</i>\n`
+      ? `<i>No memories matched "${escapeHtml(searchQuery)}".</i>\n`
       : `<i>Your Second Brain is empty right now. Just chat naturally (e.g. "My flight is Friday 6 AM" or "I prefer dark mode") and I'll remember important details automatically!</i>\n`;
     return {
       message,
@@ -37,9 +31,9 @@ function buildMemoriesView(memories = [], searchQuery = "") {
     const categoryTag = Array.isArray(m.tags)
       ? m.tags.find((t) => t && t !== "auto-memory")
       : "";
-    const tagBadge = categoryTag ? ` <code>[${escapeHtmlBasic(categoryTag)}]</code>` : "";
+    const tagBadge = categoryTag ? ` <code>[${escapeHtml(categoryTag)}]</code>` : "";
 
-    message += `${num}. ${icon} ${escapeHtmlBasic(m.content)}${tagBadge}\n`;
+    message += `${num}. ${icon} ${escapeHtml(m.content)}${tagBadge}\n`;
 
     if (m._id) {
       row.push({ text: `🗑️ Forget #${num}`, callback_data: `mem_del_${m._id}` });

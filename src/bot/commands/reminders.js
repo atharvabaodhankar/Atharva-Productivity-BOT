@@ -2,6 +2,7 @@ const { getReminders } = require("../../services/memoryService");
 const { privateOnly } = require("../middlewares/privateOnly");
 const Memory = require("../../models/Memory");
 const User = require("../../models/User");
+const { escapeHtml } = require("../../utils/telegramFormatter");
 
 function buildRemindersView(reminders, user, userTimezone) {
   const prefs = user?.preferences || {};
@@ -245,7 +246,7 @@ module.exports = (bot) => {
       }
 
       await ctx.answerCbQuery("✅ Marked as done!");
-      const origText = escapeHtmlBasic(ctx.callbackQuery?.message?.text || updated.content);
+      const origText = escapeHtml(ctx.callbackQuery?.message?.text || updated.content);
       await ctx.editMessageText(`${origText}\n\n✅ <b>Completed</b>`, {
         parse_mode: "HTML",
         reply_markup: { inline_keyboard: [] },
@@ -293,8 +294,8 @@ module.exports = (bot) => {
       });
 
       await ctx.answerCbQuery(`⏰ Snoozed until ${timeStr}`);
-      const origText = escapeHtmlBasic(ctx.callbackQuery?.message?.text || item.content);
-      await ctx.editMessageText(`${origText}\n\n⏰ <i>Snoozed 15m (until ${escapeHtmlBasic(timeStr)})</i>`, {
+      const origText = escapeHtml(ctx.callbackQuery?.message?.text || item.content);
+      await ctx.editMessageText(`${origText}\n\n⏰ <i>Snoozed 15m (until ${escapeHtml(timeStr)})</i>`, {
         parse_mode: "HTML",
         reply_markup: { inline_keyboard: [] },
       }).catch(() => {});
@@ -335,7 +336,7 @@ module.exports = (bot) => {
       }
 
       await ctx.answerCbQuery("📅 Moved to tomorrow 9:00 AM");
-      const origText = escapeHtmlBasic(ctx.callbackQuery?.message?.text || item.content);
+      const origText = escapeHtml(ctx.callbackQuery?.message?.text || item.content);
       await ctx.editMessageText(`${origText}\n\n📅 <i>Rescheduled for tomorrow at 9:00 AM</i>`, {
         parse_mode: "HTML",
         reply_markup: { inline_keyboard: [] },
@@ -346,13 +347,6 @@ module.exports = (bot) => {
     }
   });
 };
-
-function escapeHtmlBasic(str) {
-  return String(str || "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
-}
 
 function getTomorrowNineAm(tz = "Asia/Kolkata", now = new Date()) {
   const localDateStr = now.toLocaleDateString("en-CA", { timeZone: tz });
