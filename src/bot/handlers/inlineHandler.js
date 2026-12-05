@@ -1,13 +1,7 @@
 const { executeWithFailover } = require("../../ai/groqPool");
 const { sanitizeOutput } = require("../../ai/aiService");
 const Memory = require("../../models/Memory");
-
-function escapeHtmlBasic(str) {
-  return String(str || "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
-}
+const { escapeHtml } = require("../../utils/telegramFormatter");
 
 function buildBookmarkInlineResult(bookmark, idx = 0) {
   const title = String(bookmark.content || bookmark.url || "Saved Link").slice(0, 80);
@@ -18,7 +12,7 @@ function buildBookmarkInlineResult(bookmark, idx = 0) {
     title: `🔖 ${title}`,
     description: url.slice(0, 110),
     input_message_content: {
-      message_text: `🔖 <b>${escapeHtmlBasic(title)}</b>\n${escapeHtmlBasic(url)}`,
+      message_text: `🔖 <b>${escapeHtml(title)}</b>\n${escapeHtml(url)}`,
       parse_mode: "HTML",
     },
   };
@@ -32,7 +26,7 @@ function buildAiInlineResult(query, answerText) {
     title: `🤖 ${String(query || "AtharvaOS Answer").slice(0, 65)}`,
     description: clean.replace(/\s+/g, " ").slice(0, 110),
     input_message_content: {
-      message_text: `🤖 <b>AtharvaOS:</b>\n${escapeHtmlBasic(clean)}`,
+      message_text: `🤖 <b>AtharvaOS:</b>\n${escapeHtml(clean)}`,
       parse_mode: "HTML",
     },
   };
