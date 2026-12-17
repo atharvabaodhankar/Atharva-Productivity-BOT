@@ -25,6 +25,9 @@ async function recordTokenUsage({ model = "unknown", inputTokens = 0, outputToke
   } catch (err) {
     console.error("Failed to record token usage:", err.message);
   }
+
+  const { recordUsage } = require("./usageService");
+  await recordUsage({ kind: "llm", model, inputUnits: inputTokens, outputUnits: outputTokens });
 }
 
 async function recordVoiceGeneration() {

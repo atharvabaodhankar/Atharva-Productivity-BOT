@@ -79,6 +79,20 @@ async function checkVoiceQuota(chatId) {
   };
 }
 
+// Map a Google Cloud TTS voice name (e.g. "en-IN-Wavenet-B") to its pricing tier
+function gcpTtsTier(voiceName = "") {
+  const v = voiceName.toLowerCase();
+  if (v.includes("wavenet")) return "wavenet";
+  if (v.includes("neural2")) return "neural2";
+  if (v.includes("standard")) return "standard";
+  return v.split("-").slice(2, -1).join("-") || "unknown";
+}
+
+function recordTtsUsage(model, chars) {
+  const { recordUsage } = require("./usageService");
+  recordUsage({ kind: "tts", model, inputUnits: chars }).catch(() => {});
+}
+
 // Synthesize audio using Google Cloud Text-to-Speech (WaveNet 4M free chars/mo) or AWS Polly fallback
 async function synthesizeSpeech(text, voiceId = "Matthew", format = "mp3") {
   const clean = cleanTextForSpeech(text);
@@ -114,6 +128,7 @@ async function synthesizeSpeech(text, voiceId = "Matthew", format = "mp3") {
 
       const data = await res.json();
       if (data && data.audioContent) {
+        recordTtsUsage(`gcp-tts/${gcpTtsTier(gcpVoiceName)}`, clean.length);
         return Buffer.from(data.audioContent, "base64");
       }
     } catch (gcpTtsErr) {
@@ -130,6 +145,7 @@ async function synthesizeSpeech(text, voiceId = "Matthew", format = "mp3") {
 
   const response = await polly.send(command);
   const stream = response.AudioStream;
+  recordTtsUsage("aws-polly/standard", clean.length);
 
   if (!stream) {
     throw new Error("Polly did not return an audio stream.");

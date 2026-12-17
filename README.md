@@ -108,6 +108,7 @@ flowchart TD
 | `/motivate` | Instant high-energy motivation shot 🔥 | `/motivate` |
 | `/roast` | Playful Hinglish roast 😂 | `/roast` |
 | `/admin` / `/stats` | Live system metrics & Vertex AI health (Owner only) | `/stats` |
+| `/usage` / `/bill` | Estimated AI bill — today, this month, projected month-end & per-service breakdown (Owner only) | `/usage` |
 | `/help` | Complete interactive command guide | `/help` |
 
 ---
@@ -140,7 +141,14 @@ CRON_SECRET=your_random_cron_secret
 # Optional Fallbacks (Groq / AWS)
 GROQ_API_KEY=gsk_...
 ADMIN_SECRET=your_admin_secret
+
+# Optional: /usage bill estimates
+USD_TO_INR=88                       # conversion rate shown next to USD totals
+FREE_PROVIDERS=groq                 # providers on a free plan count as $0 (comma-separated)
+PRICING_OVERRIDES={"vertex/muse-ember-1.0":{"input":0.1,"output":0.5}}  # USD per 1M tokens/chars
 ```
+
+*`/usage` meters every Vertex AI / Groq / Bedrock LLM call, embedding, TTS character and Whisper second per IST day, then prices them with the rate card in `src/config/pricing.js`. Cloud Run compute, Cloud Scheduler and MongoDB Atlas are not metered — check the GCP Billing console for those.*
 
 *(For local GCP Vertex AI / TTS testing, authenticate ADC once with `gcloud auth application-default login` and set `GCP_ENABLE_LOCAL=true`.)*
 

@@ -23,6 +23,17 @@ function getNextClient() {
   return new Groq({ apiKey: key });
 }
 
+function recordGroqTokens(model, usage) {
+  if (!usage) return;
+  const { recordTokenUsage } = require("../services/statsService");
+  recordTokenUsage({
+    model: `groq/${model}`,
+    inputTokens: usage.prompt_tokens || 0,
+    outputTokens: usage.completion_tokens || 0,
+    totalTokens: usage.total_tokens || 0,
+  }).catch(() => {});
+}
+
 async function executeWithFailover(createParams) {
   // Detect if prompt contains image content
   const hasImage = createParams.messages?.some(
@@ -51,7 +62,9 @@ async function executeWithFailover(createParams) {
     for (let attempt = 0; attempt < totalKeys; attempt++) {
       try {
         const client = getNextClient();
-        return await client.chat.completions.create(params);
+        const completion = await client.chat.completions.create(params);
+        recordGroqTokens(model, completion?.usage);
+        return completion;
       } catch (err) {
         lastError = err;
         const isRateLimit =
@@ -107,7 +120,7 @@ const WHISPER_MODELS = [
  * Transcribe an audio buffer (e.g. Telegram OGG Opus voice note) using Groq Whisper
  * with automatic API key rotation and model fallback.
  */
-async function transcribeAudioBuffer(buffer, filename = "voice.ogg", mimeType = "audio/ogg") {
+async function transcribeAudioBuffer(buffer, filename = "voice.ogg", mimeType = "audio/ogg", durationSec = 0) {
   if (!buffer || buffer.length === 0) {
     throw new Error("Audio buffer is empty.");
   }
@@ -125,6 +138,13 @@ async function transcribeAudioBuffer(buffer, filename = "voice.ogg", mimeType = 
           model,
           response_format: "json",
         });
+        // Groq bills Whisper per audio second with a 10s minimum per request
+        const { recordUsage } = require("../services/usageService");
+        recordUsage({
+          kind: "stt",
+          model: `groq/${model}`,
+          inputUnits: Math.max(10, Number(durationSec) || 0),
+        }).catch(() => {});
         return (result?.text || "").trim();
       } catch (err) {
         lastError = err;

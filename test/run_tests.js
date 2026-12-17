@@ -1327,6 +1327,64 @@ async function itAsync(name, fn) {
     assert.strictEqual(escapeHtml("<script>&"), "&lt;script&gt;&amp;");
   });
 
+  console.log("\n💸 Usage & Bill Estimates:");
+
+  await itAsync("prices LLM tokens, TTS free tier, Whisper seconds and FREE_PROVIDERS", async () => {
+    const { estimateCostUsd } = require("../src/config/pricing");
+    const env = {};
+    const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
+
+    // 1M in + 1M out on Muse Ember = $0.10 + $0.50
+    near(estimateCostUsd("vertex/muse-ember-1.0", { inputUnits: 1e6, outputUnits: 1e6 }, { env }), 0.6);
+    // Loose match: bare id resolves to the vertex entry
+    near(estimateCostUsd("muse-ember-1.0", { inputUnits: 1e6 }, { env }), 0.1);
+    // WaveNet: first 1M chars/month free
+    near(estimateCostUsd("gcp-tts/wavenet", { inputUnits: 500000 }, { env }), 0);
+    near(estimateCostUsd("gcp-tts/wavenet", { inputUnits: 500000 }, { env, freeAlreadyUsed: 800000 }), 4 * 0.3);
+    // Whisper turbo: $0.04 per hour
+    near(estimateCostUsd("groq/whisper-large-v3-turbo", { inputUnits: 3600 }, { env }), 0.04);
+    // Unknown model → null, free provider → 0, override wins
+    assert.strictEqual(estimateCostUsd("mystery/model", { inputUnits: 1e6 }, { env }), null);
+    assert.strictEqual(
+      estimateCostUsd("groq/openai/gpt-oss-120b", { inputUnits: 1e6 }, { env: { FREE_PROVIDERS: "groq" } }),
+      0
+    );
+    near(
+      estimateCostUsd("vertex/muse-ember-1.0", { inputUnits: 1e6 }, {
+        env: { PRICING_OVERRIDES: '{"vertex/muse-ember-1.0":{"input":2}}' },
+      }),
+      2
+    );
+  });
+
+  await itAsync("aggregates daily usage into today / month / lifetime totals and HTML report", async () => {
+    const { computeUsageSummary, formatUsageReport, safeKey } = require("../src/services/usageService");
+    const env = { USD_TO_INR: "80" };
+    assert.strictEqual(safeKey("apac.amazon.nova-lite-v1:0"), "apac_amazon_nova-lite-v1:0");
+
+    const llm = (inp, out) => ({ model: "vertex/muse-ember-1.0", kind: "llm", calls: 2, inputUnits: inp, outputUnits: out });
+    const tts = (chars) => ({ model: "gcp-tts/wavenet", kind: "tts", calls: 1, inputUnits: chars });
+    const docs = [
+      { date: "2026-11-30", items: { a: llm(1e6, 0) } },                  // previous month: $0.10
+      { date: "2026-12-01", items: { a: llm(1e6, 1e6), t: tts(900000) } }, // $0.60, TTS free
+      { date: "2026-12-10", items: { t: tts(300000), x: { model: "mystery/model", kind: "llm", calls: 1, inputUnits: 5 } } }, // 200K billable chars = $0.80
+    ];
+    const s = computeUsageSummary(docs, { todayKey: "2026-12-10", env });
+    const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
+    near(s.totals.today, 0.8);
+    near(s.totals.month, 1.4);
+    near(s.totals.lifetime, 1.5);
+    near(s.projectedMonth, (1.4 / 10) * 31);
+    assert.deepStrictEqual(s.unpriced, ["mystery/model"]);
+    assert.strictEqual(s.firstDate, "2026-11-30");
+    assert.strictEqual(s.monthItems[0].model, "gcp-tts/wavenet");
+
+    const html = formatUsageReport(s, { env });
+    assert.ok(html.includes("USAGE &amp; BILL ESTIMATE"));
+    assert.ok(html.includes("$0.80 (≈ ₹64.00)"));
+    assert.ok(html.includes("no rate set"));
+  });
+
   // Summary
   console.log(`\n========================================`);
   console.log(`Results: ${passed} / ${total} tests passed! ✨`);
