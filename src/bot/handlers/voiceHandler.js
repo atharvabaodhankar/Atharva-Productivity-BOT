@@ -71,7 +71,7 @@ module.exports = (bot) => {
       const buffer = Buffer.from(await response.arrayBuffer());
 
       const { mimeType, filename } = resolveAudioMeta(media);
-      const transcript = await transcribeAudioBuffer(buffer, filename, mimeType);
+      const transcript = await transcribeAudioBuffer(buffer, filename, mimeType, media.duration);
 
       if (!transcript) {
         return ctx.reply("🎙️ Couldn't catch any speech in that voice note — try speaking a bit clearer!");

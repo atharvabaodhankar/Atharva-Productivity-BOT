@@ -25,6 +25,7 @@ function getCreatorKeyboard() {
     ],
     [
       Markup.button.callback("🧠 AI Engine Health", "cb_creator_bedrock"),
+      Markup.button.callback("💸 Usage & Bill", "cb_creator_usage"),
     ],
   ]);
 }
@@ -174,3 +175,5 @@ module.exports = (bot) => {
     }
   });
 };
+
+module.exports.isOwner = isOwner;

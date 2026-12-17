@@ -1,6 +1,7 @@
 const { InvokeModelCommand } = require("@aws-sdk/client-bedrock-runtime");
 const { getBedrockClient, isBedrockConfigured } = require("../ai/bedrockClient");
 const { getGcpProjectId, isGcpConfigured, getGcpAccessToken } = require("../config/gcpAuth");
+const { recordUsage } = require("./usageService");
 
 const TITAN_EMBEDDING_MODEL_ID = process.env.BEDROCK_EMBEDDING_MODEL_ID || "amazon.titan-embed-text-v2:0";
 const VERTEX_EMBEDDING_MODEL_ID = process.env.VERTEX_EMBEDDING_MODEL_ID || "gemini-embedding-001";
@@ -52,8 +53,14 @@ async function generateEmbedding(text, dimensions = 512) {
       }
 
       const data = await res.json();
-      const values = data?.predictions?.[0]?.embeddings?.values;
+      const prediction = data?.predictions?.[0]?.embeddings;
+      const values = prediction?.values;
       if (Array.isArray(values) && values.length > 0) {
+        recordUsage({
+          kind: "embedding",
+          model: `vertex/${VERTEX_EMBEDDING_MODEL_ID}`,
+          inputUnits: prediction?.statistics?.token_count || Math.ceil(cleanInput.length / 4),
+        }).catch(() => {});
         return normalizeVector(values);
       }
     } catch (gcpErr) {
@@ -85,6 +92,11 @@ async function generateEmbedding(text, dimensions = 512) {
     const data = JSON.parse(new TextDecoder().decode(response.body));
 
     if (data && Array.isArray(data.embedding)) {
+      recordUsage({
+        kind: "embedding",
+        model: `bedrock/${TITAN_EMBEDDING_MODEL_ID}`,
+        inputUnits: data.inputTextTokenCount || Math.ceil(cleanInput.length / 4),
+      }).catch(() => {});
       return data.embedding;
     }
     return null;
